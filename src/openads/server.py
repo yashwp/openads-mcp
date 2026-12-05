@@ -2,11 +2,17 @@
 
 from fastmcp import FastMCP
 
+from openads.config import Settings, get_settings
+from openads.data.db import init_db, make_engine, make_session_factory
 from openads.mcp.tools import register_tools
 
 
-def create_server() -> FastMCP:
-    """Build a fully wired server. Tests call this too."""
+def create_server(settings: Settings | None = None) -> FastMCP:
+    """Build a fully wired server. Tests pass their own Settings (for example a temp SQLite file)."""
+    settings = settings or get_settings()
+    engine = make_engine(settings.database_url)
+    init_db(engine)
+
     mcp = FastMCP(
         name="OpenAds MCP",
         instructions=(
@@ -15,7 +21,7 @@ def create_server() -> FastMCP:
             "recommendations without naming Amazon, Google or Meta."
         ),
     )
-    register_tools(mcp)
+    register_tools(mcp, make_session_factory(engine))
     return mcp
 
 

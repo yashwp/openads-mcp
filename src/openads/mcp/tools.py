@@ -5,12 +5,14 @@ provider layer, and returns domain models. No business logic lives here.
 """
 
 from fastmcp import FastMCP
+from sqlalchemy.orm import Session, sessionmaker
 
 from openads.core.models import Campaign
+from openads.data.sync import SyncResult, sync_campaigns as run_sync
 from openads.providers.mock_data import mock_campaigns
 
 
-def register_tools(mcp: FastMCP) -> None:
+def register_tools(mcp: FastMCP, session_factory: sessionmaker[Session]) -> None:
     """Attach every tool to the server instance.
 
     Kept as a function (not module-level decorators) so tests can build a
@@ -26,3 +28,14 @@ def register_tools(mcp: FastMCP) -> None:
             account_id: Account identifier. Use "mock-us" or "mock-uk" until a real provider is configured.
         """
         return mock_campaigns(account_id)
+
+    @mcp.tool
+    def sync_campaigns(account_id: str = "mock-us") -> SyncResult:
+        """Fetch campaigns for an account and store today's snapshot in the database.
+
+        Running it twice on the same UTC day updates rows instead of duplicating them.
+
+        Args:
+            account_id: Account identifier. Use "mock-us" or "mock-uk" until a real provider is configured.
+        """
+        return run_sync(session_factory, account_id)

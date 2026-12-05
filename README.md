@@ -5,7 +5,25 @@ Amazon Ads first. Google Ads and Meta Ads next. No platform-specific logic in th
 
 ## Status
 
-Milestone 1: minimal server, one read-only tool (`get_campaigns`) on mock data.
+Milestone 2: data layer. `sync_campaigns` stores a daily snapshot of campaigns in any
+SQLAlchemy database. `get_campaigns` still reads mock data.
+
+| Tool | What it does |
+|---|---|
+| `get_campaigns` | List campaigns for an account (mock data) |
+| `sync_campaigns` | Snapshot today's campaigns into the database. Idempotent per UTC day |
+
+## Configure
+
+Copy `.env.example` to `.env`. The only setting today is `DATABASE_URL`:
+
+| Database | URL |
+|---|---|
+| SQLite (default) | `sqlite:///./openads.db` |
+| Local Postgres | `postgresql+psycopg://openads:PASSWORD@localhost:5432/openads` |
+| Neon / Supabase | `postgresql+psycopg://user:pass@host/db?sslmode=require` |
+
+Tables are created on first start.
 
 ## Run
 
@@ -13,6 +31,7 @@ Milestone 1: minimal server, one read-only tool (`get_campaigns`) on mock data.
 pip install uv
 uv sync
 uv run pytest
+OPENADS_TEST_POSTGRES_URL=postgresql+psycopg://... uv run pytest   # also runs the Postgres test
 uv run openads        # starts the MCP server over stdio
 ```
 

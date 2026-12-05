@@ -1,0 +1,35 @@
+"""Same sync code, real Postgres. Skipped unless OPENADS_TEST_POSTGRES_URL is set.
+
+Point it at a throwaway database: the test drops and recreates the tables.
+"""
+
+import os
+from decimal import Decimal
+
+import pytest
+
+from openads.data.db import make_engine, make_session_factory
+from openads.data.models import Base
+from openads.data.repository import CampaignSnapshotRepository
+from openads.data.sync import sync_campaigns
+
+PG_URL = os.environ.get("OPENADS_TEST_POSTGRES_URL")
+
+pytestmark = pytest.mark.skipif(not PG_URL, reason="OPENADS_TEST_POSTGRES_URL not set")
+
+
+def test_sync_on_postgres():
+    engine = make_engine(PG_URL)
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    factory = make_session_factory(engine)
+    try:
+        assert sync_campaigns(factory, "mock-uk").inserted == 4
+        assert sync_campaigns(factory, "mock-uk").updated == 4
+        with factory() as s:
+            campaigns = CampaignSnapshotRepository(s).latest("mock-uk")
+        assert len(campaigns) == 4
+        assert campaigns[0].daily_budget.amount == Decimal("10.00")
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()

@@ -8,14 +8,14 @@ from openads.core.models import CampaignMetrics, Money
 from openads.server import create_server
 
 
-async def test_get_campaigns_tool_is_registered():
-    async with Client(create_server()) as client:
+async def test_get_campaigns_tool_is_registered(settings):
+    async with Client(create_server(settings)) as client:
         tools = await client.list_tools()
-        assert [t.name for t in tools] == ["get_campaigns"]
+        assert "get_campaigns" in [t.name for t in tools]
 
 
-async def test_get_campaigns_returns_campaigns():
-    async with Client(create_server()) as client:
+async def test_get_campaigns_returns_campaigns(settings):
+    async with Client(create_server(settings)) as client:
         result = await client.call_tool("get_campaigns", {"account_id": "mock-uk"})
         campaigns = result.structured_content["result"]
         assert len(campaigns) == 4
