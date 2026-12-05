@@ -5,9 +5,9 @@ Amazon Ads first. Google Ads and Meta Ads next. No platform-specific logic in th
 
 ## Status
 
-Milestone 5: analytics and reports. Wasted spend, negative keywords, keyword harvesting,
-bid optimisation and budget scaling, plus daily, weekly and executive reports written to
-`./reports`. Everything is a recommendation; nothing changes the ad account yet.
+Milestone 6: actions. Bid changes, pausing, negative keywords and budget changes go
+through review, dry run, guardrails and a one-time token, and every change lands in an
+append-only audit log. Execution is off by default.
 
 | Tool | What it does |
 |---|---|
@@ -22,9 +22,32 @@ bid optimisation and budget scaling, plus daily, weekly and executive reports wr
 | `suggest_bid_changes` | Bids steered toward target ACOS, at most 30% per step |
 | `suggest_budget_changes` | Profitable, budget-capped campaigns, at most 2x |
 | `generate_report` | Daily, weekly or executive report, saved as Markdown |
+| `get_negative_keywords` | Terms currently blocked |
+| `plan_actions` | Check changes against live state and guardrails. `review` or `dry_run` (logs as simulated) |
+| `get_audit_log` | Every dry run and applied, rejected, failed or skipped change |
+| `execute_plan` | Apply a plan with its one-time token. **Registered only when `EXECUTION_ENABLED=true`** |
 
-Write operations (bid changes, pausing) exist on the provider interface but are
-not exposed as tools until Phase 2 adds review, dry run and guardrails.
+## Actions and guardrails
+
+```
+plan_actions(review)   -> verdict per action, before/after, token if all pass. Nothing logged.
+plan_actions(dry_run)  -> same, plus "simulated" rows in the audit log. Ad account untouched.
+execute_plan(id, token)-> re-checks against live state, applies in order, stops at first failure.
+```
+
+| Guardrail | Default | Setting |
+|---|---|---|
+| Bid change per action | 30% | `MAX_BID_CHANGE=0.30` |
+| Budget increase per action | 2x | `MAX_BUDGET_MULTIPLIER=2.0` |
+| Applied actions per account per UTC day | 50 | `MAX_ACTIONS_PER_DAY=50` |
+| Minimum bid / daily budget | 0.02 / 1.00 | `MIN_BID`, `MIN_DAILY_BUDGET` |
+| Plan lifetime | 15 min | `PLAN_TTL_MINUTES=15` |
+| Execute tool exists | no | `EXECUTION_ENABLED=false` |
+
+Also refused: duplicate targets in one plan, negatives that already exist, pausing a
+campaign that is not enabled. The token is single use and stored only as a SHA-256 hash.
+It binds execution to the exact plan reviewed. Your approval comes from the separate
+`execute_plan` call, which your MCP client asks you to allow.
 
 ## Configure
 
@@ -112,12 +135,16 @@ src/openads/
     campaigns.py      Campaign, CampaignMetrics
     keywords.py       Keyword, MatchType
     search_terms.py   SearchTerm
+    actions.py        Action union: UpdateBid, PauseCampaign, AddNegativeKeyword, UpdateBudget
+  actions/            Phase 2: guardrails, planner (pure), executor, ActionService
   data/models/        SQLAlchemy tables (every module must be imported in __init__.py)
     base.py           Base and portability rules
     campaigns.py      CampaignSnapshot
+    actions.py        ActionPlanRow, AuditLogRow (append-only)
   data/migrations/    Alembic migrations
   data/repositories/  domain <-> row translation
     campaigns.py      CampaignSnapshotRepository
+    actions.py        ActionPlanRepository, AuditLogRepository
   analytics/          pure functions, one module per analysis
     waste.py, negatives.py, harvesting.py, bids.py, budgets.py, summary.py
     service.py        fetch once from the provider, run everything

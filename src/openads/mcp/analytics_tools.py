@@ -24,7 +24,13 @@ def register_analytics_tools(mcp: FastMCP, deps) -> None:
     def thresholds(target_acos: Decimal | None) -> Thresholds:
         if target_acos is not None and not (0 < target_acos <= 5):
             raise InvalidRequestError("target_acos must be a fraction between 0 and 5, for example 0.35.")
-        return Thresholds(target_acos=target_acos or deps.settings.target_acos)
+        s = deps.settings
+        return Thresholds(
+            target_acos=target_acos or s.target_acos,
+            max_bid_change=s.max_bid_change,
+            max_budget_multiplier=s.max_budget_multiplier,
+            min_bid=s.min_bid,
+        )
 
     async def run(start_date, end_date, account_id, target_acos) -> AnalysisResult:
         end = end_date or deps.today() - timedelta(days=1)

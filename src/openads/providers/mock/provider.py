@@ -7,7 +7,17 @@ from datetime import date
 from decimal import Decimal
 
 from openads.core.errors import InvalidRequestError, NotFoundError
-from openads.core.models import Campaign, CampaignMetrics, CampaignState, Keyword, Money, Provider, SearchTerm
+from openads.core.models import (
+    Campaign,
+    CampaignMetrics,
+    CampaignState,
+    Keyword,
+    Money,
+    NegativeKeyword,
+    NegativeMatchType,
+    Provider,
+    SearchTerm,
+)
 from openads.providers.base import AdProvider
 from openads.providers.mock.campaigns import build_campaigns
 from openads.providers.mock.keywords import build_keywords
@@ -28,6 +38,7 @@ class MockProvider(AdProvider):
         self._keywords = {
             acct: {k.id: k for k in build_keywords(acct, cur)} for acct, cur in ACCOUNTS.items()
         }
+        self._negatives: dict[str, list[NegativeKeyword]] = {acct: [] for acct in ACCOUNTS}
 
     def _currency(self, account_id: str) -> str:
         if account_id not in ACCOUNTS:
@@ -95,6 +106,10 @@ class MockProvider(AdProvider):
             )
         return results
 
+    async def get_negative_keywords(self, account_id: str, campaign_id: str | None = None) -> list[NegativeKeyword]:
+        self._currency(account_id)
+        return [n for n in self._negatives[account_id] if not campaign_id or n.campaign_id == campaign_id]
+
     # Write ---------------------------------------------------------------
 
     async def update_bid(self, account_id: str, keyword_id: str, bid: Money) -> Keyword:
@@ -116,5 +131,40 @@ class MockProvider(AdProvider):
         if campaign.state == CampaignState.ARCHIVED:
             raise InvalidRequestError(f"Campaign '{campaign_id}' is archived and cannot be paused.")
         updated = campaign.model_copy(update={"state": CampaignState.PAUSED})
+        self._campaigns[account_id][campaign_id] = updated
+        return updated
+
+    async def add_negative_keyword(
+        self,
+        account_id: str,
+        campaign_id: str,
+        text: str,
+        match_type: NegativeMatchType,
+        ad_group_id: str | None = None,
+    ) -> NegativeKeyword:
+        await self.get_campaign(account_id, campaign_id)
+        if not text.strip():
+            raise InvalidRequestError("Negative keyword text must not be empty.")
+        negative = NegativeKeyword(
+            id=f"neg-{len(self._negatives[account_id]) + 1:04d}",
+            provider=Provider.MOCK,
+            account_id=account_id,
+            campaign_id=campaign_id,
+            ad_group_id=ad_group_id,
+            text=text.strip(),
+            match_type=match_type,
+        )
+        self._negatives[account_id].append(negative)
+        return negative
+
+    async def update_campaign_budget(self, account_id: str, campaign_id: str, daily_budget: Money) -> Campaign:
+        campaign = await self.get_campaign(account_id, campaign_id)
+        if daily_budget.currency != campaign.daily_budget.currency:
+            raise InvalidRequestError(
+                f"Budget currency {daily_budget.currency} does not match account currency {campaign.daily_budget.currency}."
+            )
+        if daily_budget.amount <= 0:
+            raise InvalidRequestError("Daily budget must be greater than zero.")
+        updated = campaign.model_copy(update={"daily_budget": daily_budget})
         self._campaigns[account_id][campaign_id] = updated
         return updated

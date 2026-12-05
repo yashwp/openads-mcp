@@ -22,6 +22,8 @@ READ_TOOLS = sorted([
     "get_campaign", "get_campaigns", "get_keywords", "get_search_terms", "sync_campaigns",
     "find_wasted_spend", "suggest_negative_keywords", "find_keyword_harvest",
     "suggest_bid_changes", "suggest_budget_changes", "generate_report",
+    # Milestone 6: planning and audit change nothing; execute_plan is absent by default.
+    "get_negative_keywords", "plan_actions", "get_audit_log",
 ])
 
 
@@ -161,7 +163,7 @@ async def test_tools_are_read_only(settings):
     async with Client(create_server(settings)) as client:
         names = sorted(t.name for t in await client.list_tools())
         assert names == READ_TOOLS
-        assert not {"update_bid", "pause_campaign"} & set(names)
+        assert not {"update_bid", "pause_campaign", "execute_plan"} & set(names)
 
 
 async def test_default_account_used_when_omitted(tmp_path):

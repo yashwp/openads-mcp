@@ -3,9 +3,9 @@
 Rule for this layer: a tool only validates input, calls the analytics or
 provider layer, and returns domain models. No business logic lives here.
 
-Write methods (update_bid, pause_campaign) exist on the provider but are
-deliberately not exposed. Phase 2 adds them behind review, dry run,
-guardrails and an explicit execution mode.
+Changes to ad accounts go through mcp/action_tools.py only: plan, dry run,
+guardrails, a one-time token, the audit log, and an execute tool that exists
+only when EXECUTION_ENABLED=true.
 """
 
 from collections.abc import Awaitable, Callable
@@ -49,9 +49,11 @@ def register_tools(mcp: FastMCP, deps: ToolDeps) -> None:
     fresh server and so later milestones can register tools conditionally,
     for example hiding write tools unless execution mode is enabled.
     """
+    from openads.mcp.action_tools import register_action_tools
     from openads.mcp.analytics_tools import register_analytics_tools
 
     register_analytics_tools(mcp, deps)
+    register_action_tools(mcp, deps)
     provider = deps.provider
 
     def account(account_id: str | None) -> str:

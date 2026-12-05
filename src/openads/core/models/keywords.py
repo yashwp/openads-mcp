@@ -33,3 +33,22 @@ class Keyword(BaseModel):
     match_type: MatchType
     state: KeywordState
     bid: Money
+
+
+class NegativeMatchType(StrEnum):
+    """Negative keywords block matching queries instead of bidding on them."""
+
+    NEGATIVE_EXACT = "negative_exact"
+    NEGATIVE_PHRASE = "negative_phrase"
+
+
+class NegativeKeyword(BaseModel):
+    """A blocked query. ad_group_id None means it applies to the whole campaign."""
+
+    id: str
+    provider: Provider
+    account_id: str
+    campaign_id: str
+    ad_group_id: str | None = None
+    text: str
+    match_type: NegativeMatchType

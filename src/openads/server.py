@@ -30,7 +30,9 @@ def create_server(settings: Settings | None = None, provider: AdProvider | None 
             "Advertising intelligence across ad platforms. "
             "Tools are provider-agnostic: ask for campaigns, keywords, search terms "
             "and metrics without naming Amazon, Google or Meta. "
-            f"The default account is '{settings.default_account_id}'."
+            f"The default account is '{settings.default_account_id}'. "
+            "Changes go through plan_actions first. Never call execute_plan without the "
+            "user's explicit approval of the exact plan in this conversation."
         ),
     )
     register_tools(mcp, ToolDeps(settings=settings, session_factory=make_session_factory(engine), provider=provider))

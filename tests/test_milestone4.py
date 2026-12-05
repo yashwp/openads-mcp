@@ -266,12 +266,13 @@ def test_migrations_match_models(tmp_path):
 def test_legacy_create_all_database_is_adopted(tmp_path):
     """Databases built by Milestone 2 (create_all, no alembic_version) upgrade cleanly."""
     engine = make_engine(f"sqlite:///{tmp_path / 'legacy.db'}")
-    Base.metadata.create_all(engine)
+    # Only the table Milestone 2 had; later tables come from migrations.
+    Base.metadata.create_all(engine, tables=[Base.metadata.tables["campaign_snapshots"]])
     init_db(engine)
     init_db(engine)  # idempotent
     with engine.connect() as conn:
-        assert conn.execute(text("select version_num from alembic_version")).scalar() == "0001"
-        assert "campaign_snapshots" in inspect(conn).get_table_names()
+        assert conn.execute(text("select version_num from alembic_version")).scalar() == "0002"
+        assert {"campaign_snapshots", "action_plans", "audit_log"} <= set(inspect(conn).get_table_names())
     engine.dispose()
 
 

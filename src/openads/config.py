@@ -44,6 +44,27 @@ class Settings(BaseSettings):
     #: Timezone for timestamps shown in reports. Data is stored in UTC.
     report_timezone: str = "Asia/Kolkata"
 
+    # Phase 2 actions and guardrails. Analytics recommendations obey the same caps.
+
+    #: Registers the execute_plan tool. Off by default: without it nothing can change the ad account.
+    execution_enabled: bool = False
+
+    #: Largest bid change per action, as a fraction. 0.30 means 30%.
+    max_bid_change: Decimal = Field(default=Decimal("0.30"), gt=0, le=1)
+
+    #: Largest daily budget increase per action, as a multiplier.
+    max_budget_multiplier: Decimal = Field(default=Decimal("2.0"), ge=1, le=10)
+
+    #: Applied actions allowed per account per UTC day.
+    max_actions_per_day: int = Field(default=50, ge=1, le=1000)
+
+    #: Lowest bid and lowest daily budget an action may set, in account currency.
+    min_bid: Decimal = Field(default=Decimal("0.02"), gt=0)
+    min_daily_budget: Decimal = Field(default=Decimal("1.00"), gt=0)
+
+    #: Minutes a reviewed plan stays executable.
+    plan_ttl_minutes: int = Field(default=15, ge=1, le=1440)
+
     @field_validator("report_timezone")
     @classmethod
     def _known_timezone(cls, v: str) -> str:

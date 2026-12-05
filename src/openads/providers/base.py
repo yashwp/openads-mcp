@@ -11,7 +11,16 @@ not block the server.
 from abc import ABC, abstractmethod
 from datetime import date
 
-from openads.core.models import Campaign, CampaignMetrics, Keyword, Money, Provider, SearchTerm
+from openads.core.models import (
+    Campaign,
+    CampaignMetrics,
+    Keyword,
+    Money,
+    NegativeKeyword,
+    NegativeMatchType,
+    Provider,
+    SearchTerm,
+)
 
 
 class AdProvider(ABC):
@@ -53,6 +62,10 @@ class AdProvider(ABC):
         One entry per campaign, including campaigns with no traffic (all zeros).
         """
 
+    @abstractmethod
+    async def get_negative_keywords(self, account_id: str, campaign_id: str | None = None) -> list[NegativeKeyword]:
+        """Negative keywords in an account, optionally limited to one campaign."""
+
     # Write ---------------------------------------------------------------
     # Raw writes only. Review, dry run, guardrails and audit logging belong
     # to the Phase 2 action layer that calls these, never to the adapter.
@@ -64,3 +77,18 @@ class AdProvider(ABC):
     @abstractmethod
     async def pause_campaign(self, account_id: str, campaign_id: str) -> Campaign:
         """Pause a campaign. Returns the updated campaign."""
+
+    @abstractmethod
+    async def add_negative_keyword(
+        self,
+        account_id: str,
+        campaign_id: str,
+        text: str,
+        match_type: NegativeMatchType,
+        ad_group_id: str | None = None,
+    ) -> NegativeKeyword:
+        """Block a query in a campaign (or one ad group). Returns the created negative keyword."""
+
+    @abstractmethod
+    async def update_campaign_budget(self, account_id: str, campaign_id: str, daily_budget: Money) -> Campaign:
+        """Set a campaign's daily budget. Returns the updated campaign."""

@@ -14,7 +14,16 @@ from typing import NoReturn
 import httpx
 
 from openads.core.errors import ProviderNotAvailableError
-from openads.core.models import Campaign, CampaignMetrics, Keyword, Money, Provider, SearchTerm
+from openads.core.models import (
+    Campaign,
+    CampaignMetrics,
+    Keyword,
+    Money,
+    NegativeKeyword,
+    NegativeMatchType,
+    Provider,
+    SearchTerm,
+)
 from openads.providers.amazon.auth import LwaTokenProvider
 from openads.providers.amazon.client import AmazonAdsClient
 from openads.providers.amazon.settings import AmazonSettings
@@ -70,4 +79,20 @@ class AmazonProvider(AdProvider):
         _not_ready()
 
     async def pause_campaign(self, account_id: str, campaign_id: str) -> Campaign:
+        _not_ready()
+
+    async def get_negative_keywords(self, account_id: str, campaign_id: str | None = None) -> list[NegativeKeyword]:
+        _not_ready()
+
+    async def add_negative_keyword(
+        self,
+        account_id: str,
+        campaign_id: str,
+        text: str,
+        match_type: NegativeMatchType,
+        ad_group_id: str | None = None,
+    ) -> NegativeKeyword:
+        _not_ready()
+
+    async def update_campaign_budget(self, account_id: str, campaign_id: str, daily_budget: Money) -> Campaign:
         _not_ready()
