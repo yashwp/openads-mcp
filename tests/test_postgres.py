@@ -7,13 +7,17 @@ import os
 from decimal import Decimal
 
 import pytest
+from dotenv import dotenv_values
 
 from openads.data.db import make_engine, make_session_factory
 from openads.data.models import Base
 from openads.data.repository import CampaignSnapshotRepository
 from openads.data.sync import sync_campaigns
 
-PG_URL = os.environ.get("OPENADS_TEST_POSTGRES_URL")
+# Real env var first, then .env. python-dotenv ships with pydantic-settings.
+PG_URL = os.environ.get("OPENADS_TEST_POSTGRES_URL") or dotenv_values(".env").get(
+    "OPENADS_TEST_POSTGRES_URL"
+)
 
 pytestmark = pytest.mark.skipif(not PG_URL, reason="OPENADS_TEST_POSTGRES_URL not set")
 
