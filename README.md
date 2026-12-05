@@ -5,10 +5,9 @@ Amazon Ads first. Google Ads and Meta Ads next. No platform-specific logic in th
 
 ## Status
 
-Milestone 4: secrets and Amazon sign-in scaffold. With `ADS_PROVIDER=amazon` the server
-refuses to start unless every Amazon credential is present and well-formed. Login with
-Amazon token refresh and the Ads API client are in place; campaign endpoints follow once
-API access is approved. Schema changes now go through Alembic migrations.
+Milestone 5: analytics and reports. Wasted spend, negative keywords, keyword harvesting,
+bid optimisation and budget scaling, plus daily, weekly and executive reports written to
+`./reports`. Everything is a recommendation; nothing changes the ad account yet.
 
 | Tool | What it does |
 |---|---|
@@ -17,6 +16,12 @@ API access is approved. Schema changes now go through Alembic migrations.
 | `get_keywords` | Keywords with match type, state and bid |
 | `get_search_terms` | Shopper queries with CTR, CPC, ACOS, ROAS over a date range |
 | `sync_campaigns` | Snapshot today's campaigns into the database. Idempotent per UTC day |
+| `find_wasted_spend` | Search terms with enough clicks and no orders |
+| `suggest_negative_keywords` | Wasted terms to block as negative exact, per campaign |
+| `find_keyword_harvest` | Converting terms at or under target ACOS to add as exact keywords |
+| `suggest_bid_changes` | Bids steered toward target ACOS, at most 30% per step |
+| `suggest_budget_changes` | Profitable, budget-capped campaigns, at most 2x |
+| `generate_report` | Daily, weekly or executive report, saved as Markdown |
 
 Write operations (bid changes, pausing) exist on the provider interface but are
 not exposed as tools until Phase 2 adds review, dry run and guardrails.
@@ -31,6 +36,9 @@ Copy `.env.example` to `.env`.
 | `DEFAULT_ACCOUNT_ID` | `mock-us` | Used when a tool call names no account |
 | `DATABASE_URL` | SQLite file | See below |
 | `AUTO_MIGRATE` | `true` | Apply migrations at startup |
+| `TARGET_ACOS` | `0.40` | ACOS the analytics aim for. Set near breakeven: royalty / list price |
+| `REPORTS_DIR` | `reports` | Where report files go |
+| `REPORT_TIMEZONE` | `Asia/Kolkata` | Timezone shown in reports |
 | `AMAZON_ADS_*` | none | Required only for `ADS_PROVIDER=amazon` |
 
 `DATABASE_URL` examples:
@@ -42,6 +50,18 @@ Copy `.env.example` to `.env`.
 | Neon / Supabase | `postgresql+psycopg://user:pass@host/db?sslmode=require` |
 
 Tables are created on first start.
+
+## How recommendations are decided
+
+| Analysis | Rule |
+|---|---|
+| Wasted spend | Search term with at least 8 clicks, some spend, no orders |
+| Negative keyword | A wasted term, unless it is an exact keyword's own text (that is a bid problem) |
+| Harvest | At least 2 orders, ACOS at or under target, no exact keyword yet. Start bid = actual CPC |
+| Bid change | `bid x target / ACOS` (or -30% with no orders), at least 10 clicks, clamped to +/-30%, rounded toward the smaller change, changes under 5% skipped |
+| Budget | Enabled, at least 2 orders, ACOS at or under target, spends at least 80% of budget. Raise by `target / ACOS`, capped at 2x |
+
+All thresholds live in `src/openads/analytics/thresholds.py`.
 
 ## Amazon setup (once API access is approved)
 
@@ -98,6 +118,10 @@ src/openads/
   data/migrations/    Alembic migrations
   data/repositories/  domain <-> row translation
     campaigns.py      CampaignSnapshotRepository
+  analytics/          pure functions, one module per analysis
+    waste.py, negatives.py, harvesting.py, bids.py, budgets.py, summary.py
+    service.py        fetch once from the provider, run everything
+    reports.py        daily / weekly / executive, Markdown renderer
   providers/
     base.py           AdProvider interface every adapter implements
     registry.py       ADS_PROVIDER -> adapter

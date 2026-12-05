@@ -18,7 +18,11 @@ from openads.providers.registry import create_provider
 from openads.server import create_server
 
 WEEK = (WINDOW_START, WINDOW_START + timedelta(days=6))
-READ_TOOLS = ["get_campaign", "get_campaigns", "get_keywords", "get_search_terms", "sync_campaigns"]
+READ_TOOLS = sorted([
+    "get_campaign", "get_campaigns", "get_keywords", "get_search_terms", "sync_campaigns",
+    "find_wasted_spend", "suggest_negative_keywords", "find_keyword_harvest",
+    "suggest_bid_changes", "suggest_budget_changes", "generate_report",
+])
 
 
 def _settings(tmp_path, **overrides) -> Settings:
@@ -155,7 +159,9 @@ async def test_amazon_stub_explains_itself(amazon_env):
 
 async def test_tools_are_read_only(settings):
     async with Client(create_server(settings)) as client:
-        assert sorted(t.name for t in await client.list_tools()) == READ_TOOLS
+        names = sorted(t.name for t in await client.list_tools())
+        assert names == READ_TOOLS
+        assert not {"update_bid", "pause_campaign"} & set(names)
 
 
 async def test_default_account_used_when_omitted(tmp_path):

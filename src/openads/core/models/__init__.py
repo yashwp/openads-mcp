@@ -12,7 +12,7 @@ Moving a class between modules then never breaks callers.
 """
 
 from openads.core.models.campaigns import Campaign, CampaignMetrics, CampaignState, CampaignType
-from openads.core.models.common import Money, Performance, Provider
+from openads.core.models.common import Money, OptionalRatio, Performance, Provider, Ratio
 from openads.core.models.keywords import Keyword, KeywordState, MatchType
 from openads.core.models.search_terms import SearchTerm
 
@@ -25,7 +25,9 @@ __all__ = [
     "KeywordState",
     "MatchType",
     "Money",
+    "OptionalRatio",
     "Performance",
     "Provider",
+    "Ratio",
     "SearchTerm",
 ]

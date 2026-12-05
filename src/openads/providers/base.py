@@ -11,7 +11,7 @@ not block the server.
 from abc import ABC, abstractmethod
 from datetime import date
 
-from openads.core.models import Campaign, Keyword, Money, Provider, SearchTerm
+from openads.core.models import Campaign, CampaignMetrics, Keyword, Money, Provider, SearchTerm
 
 
 class AdProvider(ABC):
@@ -43,6 +43,15 @@ class AdProvider(ABC):
         campaign_id: str | None = None,
     ) -> list[SearchTerm]:
         """Shopper queries with performance summed over [start_date, end_date], inclusive."""
+
+    @abstractmethod
+    async def get_campaign_metrics(
+        self, account_id: str, start_date: date, end_date: date
+    ) -> list[CampaignMetrics]:
+        """Performance per campaign summed over [start_date, end_date], inclusive.
+
+        One entry per campaign, including campaigns with no traffic (all zeros).
+        """
 
     # Write ---------------------------------------------------------------
     # Raw writes only. Review, dry run, guardrails and audit logging belong

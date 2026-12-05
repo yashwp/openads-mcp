@@ -8,9 +8,9 @@ deliberately not exposed. Phase 2 adds them behind review, dry run,
 guardrails and an explicit execution mode.
 """
 
-from collections.abc import Awaitable
-from dataclasses import dataclass
-from datetime import date
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -30,6 +30,8 @@ class ToolDeps:
     settings: Settings
     session_factory: sessionmaker[Session]
     provider: AdProvider
+    #: Clock for default date ranges. Injectable so tests never depend on the real date.
+    today: Callable[[], date] = field(default=lambda: datetime.now(UTC).date())
 
 
 async def _call[T](awaitable: Awaitable[T]) -> T:
@@ -47,6 +49,9 @@ def register_tools(mcp: FastMCP, deps: ToolDeps) -> None:
     fresh server and so later milestones can register tools conditionally,
     for example hiding write tools unless execution mode is enabled.
     """
+    from openads.mcp.analytics_tools import register_analytics_tools
+
+    register_analytics_tools(mcp, deps)
     provider = deps.provider
 
     def account(account_id: str | None) -> str:

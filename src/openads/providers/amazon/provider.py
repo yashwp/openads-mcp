@@ -14,7 +14,7 @@ from typing import NoReturn
 import httpx
 
 from openads.core.errors import ProviderNotAvailableError
-from openads.core.models import Campaign, Keyword, Money, Provider, SearchTerm
+from openads.core.models import Campaign, CampaignMetrics, Keyword, Money, Provider, SearchTerm
 from openads.providers.amazon.auth import LwaTokenProvider
 from openads.providers.amazon.client import AmazonAdsClient
 from openads.providers.amazon.settings import AmazonSettings
@@ -59,6 +59,11 @@ class AmazonProvider(AdProvider):
         end_date: date,
         campaign_id: str | None = None,
     ) -> list[SearchTerm]:
+        _not_ready()
+
+    async def get_campaign_metrics(
+        self, account_id: str, start_date: date, end_date: date
+    ) -> list[CampaignMetrics]:
         _not_ready()
 
     async def update_bid(self, account_id: str, keyword_id: str, bid: Money) -> Keyword:

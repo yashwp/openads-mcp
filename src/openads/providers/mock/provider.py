@@ -4,9 +4,10 @@ Writes change this instance's copy only. Nothing persists, nothing leaves the pr
 """
 
 from datetime import date
+from decimal import Decimal
 
 from openads.core.errors import InvalidRequestError, NotFoundError
-from openads.core.models import Campaign, CampaignState, Keyword, Money, Provider, SearchTerm
+from openads.core.models import Campaign, CampaignMetrics, CampaignState, Keyword, Money, Provider, SearchTerm
 from openads.providers.base import AdProvider
 from openads.providers.mock.campaigns import build_campaigns
 from openads.providers.mock.keywords import build_keywords
@@ -67,6 +68,32 @@ class MockProvider(AdProvider):
         if campaign_id:
             await self.get_campaign(account_id, campaign_id)
         return build_search_terms(account_id, currency, start_date, end_date, campaign_id)
+
+    async def get_campaign_metrics(
+        self, account_id: str, start_date: date, end_date: date
+    ) -> list[CampaignMetrics]:
+        """Campaign totals are the sum of their search terms, which keeps mock data self-consistent."""
+        currency = self._currency(account_id)
+        if start_date > end_date:
+            raise InvalidRequestError("start_date must be on or before end_date.")
+        terms = build_search_terms(account_id, currency, start_date, end_date)
+        zero = Money(amount=Decimal(0), currency=currency)
+        results = []
+        for campaign_id in self._campaigns[account_id]:
+            own = [t for t in terms if t.campaign_id == campaign_id]
+            results.append(
+                CampaignMetrics(
+                    campaign_id=campaign_id,
+                    start_date=start_date,
+                    end_date=end_date,
+                    impressions=sum(t.impressions for t in own),
+                    clicks=sum(t.clicks for t in own),
+                    orders=sum(t.orders for t in own),
+                    spend=Money(amount=sum((t.spend.amount for t in own), zero.amount), currency=currency),
+                    sales=Money(amount=sum((t.sales.amount for t in own), zero.amount), currency=currency),
+                )
+            )
+        return results
 
     # Write ---------------------------------------------------------------
 
