@@ -32,7 +32,7 @@ def test_default_provider_is_mock(tmp_path):
     assert isinstance(create_provider(_settings(tmp_path)), MockProvider)
 
 
-def test_config_selects_amazon(tmp_path):
+def test_config_selects_amazon(tmp_path, amazon_env):
     assert isinstance(create_provider(_settings(tmp_path, ads_provider="amazon")), AmazonProvider)
 
 
@@ -143,9 +143,11 @@ async def test_pause_campaign():
 # Amazon stub ---------------------------------------------------------------
 
 
-async def test_amazon_stub_explains_itself():
+async def test_amazon_stub_explains_itself(amazon_env):
+    from openads.providers.amazon.settings import AmazonSettings, load
+
     with pytest.raises(ProviderNotAvailableError, match="stub"):
-        await AmazonProvider().get_campaigns("any")
+        await AmazonProvider(load(AmazonSettings)).get_campaigns("any")
 
 
 # MCP tools -----------------------------------------------------------------
@@ -179,7 +181,7 @@ async def test_unknown_account_is_a_clean_tool_error(settings):
             await client.call_tool("get_campaigns", {"account_id": "nope"})
 
 
-async def test_swapping_provider_keeps_tools_identical(tmp_path):
+async def test_swapping_provider_keeps_tools_identical(tmp_path, amazon_env):
     """The milestone's point: config changes the adapter, never the tools Claude sees."""
     async with Client(create_server(_settings(tmp_path))) as mock_client:
         mock_tools = sorted(t.name for t in await mock_client.list_tools())

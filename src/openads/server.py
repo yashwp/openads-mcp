@@ -1,8 +1,11 @@
 """Entry point. Builds the MCP server and runs it over stdio for Claude."""
 
+import sys
+
 from fastmcp import FastMCP
 
 from openads.config import Settings, get_settings
+from openads.core.errors import OpenAdsError
 from openads.data.db import init_db, make_engine, make_session_factory
 from openads.mcp.tools import ToolDeps, register_tools
 from openads.providers.base import AdProvider
@@ -18,7 +21,8 @@ def create_server(settings: Settings | None = None, provider: AdProvider | None 
     settings = settings or get_settings()
     provider = provider or create_provider(settings)
     engine = make_engine(settings.database_url)
-    init_db(engine)
+    if settings.auto_migrate:
+        init_db(engine)
 
     mcp = FastMCP(
         name="OpenAds MCP",
@@ -34,8 +38,17 @@ def create_server(settings: Settings | None = None, provider: AdProvider | None 
 
 
 def main() -> None:
-    """Called by the `openads` command. stdio is how Claude Desktop and Claude Code talk to local servers."""
-    create_server().run(transport="stdio", show_banner=False)
+    """Called by the `openads` command. stdio is how Claude Desktop and Claude Code talk to local servers.
+
+    Configuration problems stop the process before it serves anything, with a
+    readable message on stderr (stdout belongs to the MCP protocol) and exit code 1.
+    """
+    try:
+        server = create_server()
+    except OpenAdsError as exc:
+        print("OpenAds MCP failed to start.", exc, sep="\n", file=sys.stderr)
+        sys.exit(1)
+    server.run(transport="stdio", show_banner=False)
 
 
 if __name__ == "__main__":

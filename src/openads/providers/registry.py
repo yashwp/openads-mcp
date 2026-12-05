@@ -23,8 +23,10 @@ def _mock(settings: Settings) -> AdProvider:
 
 def _amazon(settings: Settings) -> AdProvider:
     from openads.providers.amazon import AmazonProvider
+    from openads.providers.amazon.settings import AmazonSettings, load
 
-    return AmazonProvider()
+    # load() raises ConfigurationError naming any missing secret: the server refuses to start.
+    return AmazonProvider(load(AmazonSettings))
 
 
 _REGISTRY: dict[Provider, ProviderFactory] = {

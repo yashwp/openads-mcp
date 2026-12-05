@@ -5,10 +5,10 @@ Amazon Ads first. Google Ads and Meta Ads next. No platform-specific logic in th
 
 ## Status
 
-Milestone 3: provider interface. Tools talk to one `AdProvider` interface; the
-adapter is picked by `ADS_PROVIDER`. Mock data ships with realistic search terms,
-including wasted spend and negative keyword candidates. The Amazon adapter is a
-stub until API access is approved.
+Milestone 4: secrets and Amazon sign-in scaffold. With `ADS_PROVIDER=amazon` the server
+refuses to start unless every Amazon credential is present and well-formed. Login with
+Amazon token refresh and the Ads API client are in place; campaign endpoints follow once
+API access is approved. Schema changes now go through Alembic migrations.
 
 | Tool | What it does |
 |---|---|
@@ -30,6 +30,8 @@ Copy `.env.example` to `.env`.
 | `ADS_PROVIDER` | `mock` | `mock` or `amazon` |
 | `DEFAULT_ACCOUNT_ID` | `mock-us` | Used when a tool call names no account |
 | `DATABASE_URL` | SQLite file | See below |
+| `AUTO_MIGRATE` | `true` | Apply migrations at startup |
+| `AMAZON_ADS_*` | none | Required only for `ADS_PROVIDER=amazon` |
 
 `DATABASE_URL` examples:
 
@@ -40,6 +42,26 @@ Copy `.env.example` to `.env`.
 | Neon / Supabase | `postgresql+psycopg://user:pass@host/db?sslmode=require` |
 
 Tables are created on first start.
+
+## Amazon setup (once API access is approved)
+
+1. In the Login with Amazon security profile, add an Allowed Return URL, for example `https://www.amazon.com`.
+2. Put `AMAZON_ADS_CLIENT_ID`, `AMAZON_ADS_CLIENT_SECRET`, `AMAZON_ADS_REDIRECT_URI` and `AMAZON_ADS_REGION` in `.env`.
+3. `uv run openads-amazon-auth login`: approve in the browser, paste the redirected URL back.
+   The refresh token goes straight into `.env` and is only shown masked.
+4. `uv run openads-amazon-auth check`: refreshes an access token and lists your profiles in every region.
+5. Set `ADS_PROVIDER=amazon`.
+
+Secrets are read only from the environment or `.env`, held as `SecretStr` (masked in logs and
+tracebacks), and error messages name the variable, never its value. In production use a secret
+manager that injects environment variables instead of a `.env` file.
+
+## Migrations
+
+The server applies migrations on start (`AUTO_MIGRATE=true`). Where migrations are a deploy
+step, set `AUTO_MIGRATE=false` and run `uv run alembic upgrade head`. After changing a model:
+`uv run alembic revision --autogenerate -m "what changed"`, review the file, commit it.
+`tests/test_milestone4.py` fails if models and migrations drift apart.
 
 ## Run
 
@@ -73,13 +95,18 @@ src/openads/
   data/models/        SQLAlchemy tables (every module must be imported in __init__.py)
     base.py           Base and portability rules
     campaigns.py      CampaignSnapshot
+  data/migrations/    Alembic migrations
   data/repositories/  domain <-> row translation
     campaigns.py      CampaignSnapshotRepository
   providers/
     base.py           AdProvider interface every adapter implements
     registry.py       ADS_PROVIDER -> adapter
     mock/             sample data, one module per domain
-    amazon/           Amazon adapter (stub). The only place Amazon code may live
+    amazon/           Amazon adapter. The only place Amazon code may live
+      settings.py     validated credentials (SecretStr)
+      auth.py         Login with Amazon: consent URL, code exchange, cached tokens
+      client.py       Ads API HTTP client, profiles
+      cli.py          openads-amazon-auth login | check
 ```
 
 Adding a domain such as keywords: create `keywords.py` in each of the three

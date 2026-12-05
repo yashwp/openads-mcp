@@ -21,6 +21,9 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./openads.db"
 
+    #: Apply database migrations at startup. Turn off where migrations are a deploy step.
+    auto_migrate: bool = True
+
     #: Which ad platform adapter to load. ADS_PROVIDER=mock|amazon.
     ads_provider: Provider = Provider.MOCK
 

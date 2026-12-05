@@ -19,3 +19,18 @@ class InvalidRequestError(OpenAdsError):
 
 class ProviderNotAvailableError(OpenAdsError):
     """The selected provider has no working adapter yet, or is not configured."""
+
+
+class ConfigurationError(OpenAdsError):
+    """A required setting is missing or malformed. Raised at startup, never mid-request.
+
+    Messages name the setting (for example AMAZON_ADS_CLIENT_ID), never its value.
+    """
+
+
+class AuthenticationError(OpenAdsError):
+    """The ad platform rejected our credentials, for example an expired refresh token."""
+
+
+class ProviderRequestError(OpenAdsError):
+    """The ad platform rejected or failed a request for a reason other than authentication."""

@@ -1,10 +1,17 @@
-"""Engine and session factory. The only file that turns a URL into a connection."""
+"""Engine, session factory and schema migrations. The only file that turns a URL into a connection."""
 
-from sqlalchemy import create_engine
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from openads.data.models import Base
+MIGRATIONS_DIR = Path(__file__).parent / "migrations"
+
+#: First migration. Databases built by Milestone 2's create_all match it exactly.
+BASELINE_REVISION = "0001"
 
 
 def make_engine(database_url: str) -> Engine:
@@ -21,10 +28,23 @@ def make_session_factory(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=engine, expire_on_commit=False)
 
 
-def init_db(engine: Engine) -> None:
-    """Create missing tables. Safe to run on every start.
+def _alembic_config(connection) -> Config:
+    cfg = Config()
+    cfg.set_main_option("script_location", str(MIGRATIONS_DIR))
+    # Hand Alembic our open connection; the URL (and its password) never enters Alembic's config.
+    cfg.attributes["connection"] = connection
+    return cfg
 
-    Good enough while the schema is young. Alembic migrations replace this
-    once real data must survive schema changes.
+
+def init_db(engine: Engine) -> None:
+    """Bring the schema to the latest migration. Safe to run on every start.
+
+    A database created before migrations existed (tables present, no
+    alembic_version) is stamped at the baseline first, then upgraded.
     """
-    Base.metadata.create_all(engine)
+    with engine.begin() as connection:
+        cfg = _alembic_config(connection)
+        tables = set(inspect(connection).get_table_names())
+        if "alembic_version" not in tables and "campaign_snapshots" in tables:
+            command.stamp(cfg, BASELINE_REVISION)
+        command.upgrade(cfg, "head")

@@ -22,3 +22,26 @@ def session_factory(settings):
     init_db(engine)
     yield make_session_factory(engine)
     engine.dispose()
+
+
+FAKE_AMAZON = {
+    "AMAZON_ADS_CLIENT_ID": "amzn1.application-oa2-client.test0000",
+    "AMAZON_ADS_CLIENT_SECRET": "test-client-secret-SHOULD-NOT-LEAK",
+    "AMAZON_ADS_REFRESH_TOKEN": "Atzr|test-refresh-token-SHOULD-NOT-LEAK",
+}
+
+
+@pytest.fixture
+def no_env_file(tmp_path, monkeypatch):
+    """Run from an empty directory so no real .env is read, and clear Amazon vars."""
+    monkeypatch.chdir(tmp_path)
+    for key in [*FAKE_AMAZON, "AMAZON_ADS_REGION", "AMAZON_ADS_REDIRECT_URI"]:
+        monkeypatch.delenv(key, raising=False)
+
+
+@pytest.fixture
+def amazon_env(no_env_file, monkeypatch):
+    """Well-formed fake Amazon credentials. Nothing here is real."""
+    for key, value in FAKE_AMAZON.items():
+        monkeypatch.setenv(key, value)
+    return dict(FAKE_AMAZON)

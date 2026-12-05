@@ -1,28 +1,47 @@
-"""Amazon Ads adapter. Stub until API access is approved.
+"""Amazon Ads adapter.
 
 Every Amazon-specific detail (endpoints, profile ids, marketplaces, report
 formats, Login with Amazon OAuth) lives in this package and nowhere else.
-Milestone 4 adds settings and the OAuth refresh-token flow; the methods are
-filled in once credentials exist.
+
+Construction validates credentials and wires the token provider and HTTP
+client, so a misconfigured adapter fails at startup, not on Claude's first
+question. Campaign methods are filled in once API access is approved.
 """
 
 from datetime import date
 from typing import NoReturn
 
+import httpx
+
 from openads.core.errors import ProviderNotAvailableError
 from openads.core.models import Campaign, Keyword, Money, Provider, SearchTerm
+from openads.providers.amazon.auth import LwaTokenProvider
+from openads.providers.amazon.client import AmazonAdsClient
+from openads.providers.amazon.settings import AmazonSettings
 from openads.providers.base import AdProvider
 
 
 def _not_ready() -> NoReturn:
     raise ProviderNotAvailableError(
-        "The Amazon Ads adapter is a stub until Amazon Ads API access is approved. "
-        "Set ADS_PROVIDER=mock to use sample data."
+        "Amazon credentials are loaded, but campaign endpoints are a stub until Amazon Ads API "
+        "access is approved. Set ADS_PROVIDER=mock to use sample data."
     )
 
 
 class AmazonProvider(AdProvider):
     name = Provider.AMAZON
+
+    def __init__(self, settings: AmazonSettings, http: httpx.AsyncClient | None = None) -> None:
+        self.settings = settings
+        self._http = http or httpx.AsyncClient(timeout=30)
+        self.tokens = LwaTokenProvider(
+            self._http,
+            settings.client_id,
+            settings.client_secret,
+            settings.refresh_token,
+            settings.region,
+        )
+        self.client = AmazonAdsClient(self._http, settings.client_id, self.tokens)
 
     async def get_campaigns(self, account_id: str) -> list[Campaign]:
         _not_ready()
