@@ -5,17 +5,33 @@ Amazon Ads first. Google Ads and Meta Ads next. No platform-specific logic in th
 
 ## Status
 
-Milestone 2: data layer. `sync_campaigns` stores a daily snapshot of campaigns in any
-SQLAlchemy database. `get_campaigns` still reads mock data.
+Milestone 3: provider interface. Tools talk to one `AdProvider` interface; the
+adapter is picked by `ADS_PROVIDER`. Mock data ships with realistic search terms,
+including wasted spend and negative keyword candidates. The Amazon adapter is a
+stub until API access is approved.
 
 | Tool | What it does |
 |---|---|
-| `get_campaigns` | List campaigns for an account (mock data) |
+| `get_campaigns` | List campaigns for an account |
+| `get_campaign` | One campaign by id |
+| `get_keywords` | Keywords with match type, state and bid |
+| `get_search_terms` | Shopper queries with CTR, CPC, ACOS, ROAS over a date range |
 | `sync_campaigns` | Snapshot today's campaigns into the database. Idempotent per UTC day |
+
+Write operations (bid changes, pausing) exist on the provider interface but are
+not exposed as tools until Phase 2 adds review, dry run and guardrails.
 
 ## Configure
 
-Copy `.env.example` to `.env`. The only setting today is `DATABASE_URL`:
+Copy `.env.example` to `.env`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ADS_PROVIDER` | `mock` | `mock` or `amazon` |
+| `DEFAULT_ACCOUNT_ID` | `mock-us` | Used when a tool call names no account |
+| `DATABASE_URL` | SQLite file | See below |
+
+`DATABASE_URL` examples:
 
 | Database | URL |
 |---|---|
@@ -50,13 +66,20 @@ One module per domain in every layer. Import from the package, never the module.
 ```
 src/openads/
   core/models/        Pydantic domain models
-    common.py         Provider, Money
+    common.py         Provider, Money, Performance (CTR, CPC, ACOS, ROAS)
     campaigns.py      Campaign, CampaignMetrics
+    keywords.py       Keyword, MatchType
+    search_terms.py   SearchTerm
   data/models/        SQLAlchemy tables (every module must be imported in __init__.py)
     base.py           Base and portability rules
     campaigns.py      CampaignSnapshot
   data/repositories/  domain <-> row translation
     campaigns.py      CampaignSnapshotRepository
+  providers/
+    base.py           AdProvider interface every adapter implements
+    registry.py       ADS_PROVIDER -> adapter
+    mock/             sample data, one module per domain
+    amazon/           Amazon adapter (stub). The only place Amazon code may live
 ```
 
 Adding a domain such as keywords: create `keywords.py` in each of the three

@@ -1,0 +1,49 @@
+"""Picks the adapter named by the ADS_PROVIDER setting.
+
+Adapters are imported lazily inside their factory, so a provider's SDK and
+dependencies load only when that provider is selected. Third-party adapters
+can plug in with register_provider() without editing this file.
+"""
+
+from collections.abc import Callable
+
+from openads.config import Settings
+from openads.core.errors import ProviderNotAvailableError
+from openads.core.models import Provider
+from openads.providers.base import AdProvider
+
+ProviderFactory = Callable[[Settings], AdProvider]
+
+
+def _mock(settings: Settings) -> AdProvider:
+    from openads.providers.mock import MockProvider
+
+    return MockProvider()
+
+
+def _amazon(settings: Settings) -> AdProvider:
+    from openads.providers.amazon import AmazonProvider
+
+    return AmazonProvider()
+
+
+_REGISTRY: dict[Provider, ProviderFactory] = {
+    Provider.MOCK: _mock,
+    Provider.AMAZON: _amazon,
+}
+
+
+def register_provider(provider: Provider, factory: ProviderFactory) -> None:
+    """Add or replace the factory for a provider."""
+    _REGISTRY[provider] = factory
+
+
+def create_provider(settings: Settings) -> AdProvider:
+    """Build the configured adapter. Fails loudly for a provider with no adapter."""
+    factory = _REGISTRY.get(settings.ads_provider)
+    if factory is None:
+        available = ", ".join(sorted(p.value for p in _REGISTRY))
+        raise ProviderNotAvailableError(
+            f"No adapter for provider '{settings.ads_provider.value}' yet. Available: {available}."
+        )
+    return factory(settings)

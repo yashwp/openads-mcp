@@ -1,0 +1,57 @@
+"""The one interface every ad platform adapter implements.
+
+Everything above this line (MCP tools, analytics, sync) talks only to
+AdProvider and the models in openads.core. Adding Google or Meta means a new
+subclass plus one registry entry, nothing else.
+
+Methods are async because real adapters make HTTP calls; a slow API must
+not block the server.
+"""
+
+from abc import ABC, abstractmethod
+from datetime import date
+
+from openads.core.models import Campaign, Keyword, Money, Provider, SearchTerm
+
+
+class AdProvider(ABC):
+    """Adapter contract. A subclass missing any method cannot be instantiated."""
+
+    #: Which platform this adapter serves. Set by each subclass.
+    name: Provider
+
+    # Read ----------------------------------------------------------------
+
+    @abstractmethod
+    async def get_campaigns(self, account_id: str) -> list[Campaign]:
+        """All campaigns in an account. Raises NotFoundError for an unknown account."""
+
+    @abstractmethod
+    async def get_campaign(self, account_id: str, campaign_id: str) -> Campaign:
+        """One campaign. Raises NotFoundError if it does not exist."""
+
+    @abstractmethod
+    async def get_keywords(self, account_id: str, campaign_id: str | None = None) -> list[Keyword]:
+        """Keywords in an account, optionally limited to one campaign."""
+
+    @abstractmethod
+    async def get_search_terms(
+        self,
+        account_id: str,
+        start_date: date,
+        end_date: date,
+        campaign_id: str | None = None,
+    ) -> list[SearchTerm]:
+        """Shopper queries with performance summed over [start_date, end_date], inclusive."""
+
+    # Write ---------------------------------------------------------------
+    # Raw writes only. Review, dry run, guardrails and audit logging belong
+    # to the Phase 2 action layer that calls these, never to the adapter.
+
+    @abstractmethod
+    async def update_bid(self, account_id: str, keyword_id: str, bid: Money) -> Keyword:
+        """Set a keyword's bid. Returns the updated keyword."""
+
+    @abstractmethod
+    async def pause_campaign(self, account_id: str, campaign_id: str) -> Campaign:
+        """Pause a campaign. Returns the updated campaign."""

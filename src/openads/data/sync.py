@@ -1,8 +1,4 @@
-"""Fetch campaigns from the source and store today's snapshot.
-
-Milestone 3 swaps mock_campaigns for the configured provider. The
-persistence half stays as is.
-"""
+"""Fetch campaigns from the configured provider and store today's snapshot."""
 
 from collections.abc import Callable
 from datetime import UTC, date, datetime
@@ -10,9 +6,8 @@ from datetime import UTC, date, datetime
 from pydantic import BaseModel, computed_field
 from sqlalchemy.orm import Session, sessionmaker
 
-from openads.core.models import Campaign
 from openads.data.repositories import CampaignSnapshotRepository
-from openads.providers.mock_data import mock_campaigns
+from openads.providers.base import AdProvider
 
 
 class SyncResult(BaseModel):
@@ -29,23 +24,26 @@ class SyncResult(BaseModel):
         return self.inserted + self.updated
 
 
-def sync_campaigns(
+async def sync_campaigns(
     session_factory: sessionmaker[Session],
+    provider: AdProvider,
     account_id: str,
-    fetch: Callable[[str], list[Campaign]] = mock_campaigns,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> SyncResult:
     """Snapshot every campaign for one account. One transaction: all rows or none.
 
-    `fetch` and `now` are injectable so tests can fake the source and the clock.
+    The provider call is awaited first, so no database transaction stays open
+    while waiting on a slow ad platform API. `now` is injectable so tests can
+    fake the clock.
     """
+    campaigns = await provider.get_campaigns(account_id)
     synced_at = now()
     snapshot_date = synced_at.date()
     inserted = updated = 0
 
     with session_factory.begin() as session:
         repo = CampaignSnapshotRepository(session)
-        for campaign in fetch(account_id):
+        for campaign in campaigns:
             if repo.upsert(campaign, snapshot_date, synced_at):
                 inserted += 1
             else:

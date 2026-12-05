@@ -13,6 +13,7 @@ from openads.data.db import make_engine, make_session_factory
 from openads.data.models import Base
 from openads.data.repositories import CampaignSnapshotRepository
 from openads.data.sync import sync_campaigns
+from openads.providers.mock import MockProvider
 
 # Real env var first, then .env. python-dotenv ships with pydantic-settings.
 PG_URL = os.environ.get("OPENADS_TEST_POSTGRES_URL") or dotenv_values(".env").get(
@@ -22,14 +23,14 @@ PG_URL = os.environ.get("OPENADS_TEST_POSTGRES_URL") or dotenv_values(".env").ge
 pytestmark = pytest.mark.skipif(not PG_URL, reason="OPENADS_TEST_POSTGRES_URL not set")
 
 
-def test_sync_on_postgres():
+async def test_sync_on_postgres():
     engine = make_engine(PG_URL)
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     factory = make_session_factory(engine)
     try:
-        assert sync_campaigns(factory, "mock-uk").inserted == 4
-        assert sync_campaigns(factory, "mock-uk").updated == 4
+        assert (await sync_campaigns(factory, MockProvider(), "mock-uk")).inserted == 4
+        assert (await sync_campaigns(factory, MockProvider(), "mock-uk")).updated == 4
         with factory() as s:
             campaigns = CampaignSnapshotRepository(s).latest("mock-uk")
         assert len(campaigns) == 4

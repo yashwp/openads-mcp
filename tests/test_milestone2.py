@@ -10,6 +10,7 @@ from openads.config import Settings
 from openads.data.models import CampaignSnapshot
 from openads.data.repositories import CampaignSnapshotRepository
 from openads.data.sync import sync_campaigns
+from openads.providers.mock import MockProvider
 from openads.server import create_server
 
 
@@ -28,25 +29,25 @@ def test_settings_default_to_sqlite(monkeypatch):
     assert Settings(_env_file=None).database_url.startswith("sqlite")
 
 
-def test_sync_inserts_then_updates_same_day(session_factory):
-    first = sync_campaigns(session_factory, "mock-uk")
+async def test_sync_inserts_then_updates_same_day(session_factory):
+    first = await sync_campaigns(session_factory, MockProvider(), "mock-uk")
     assert (first.inserted, first.updated, first.total) == (4, 0, 4)
 
-    second = sync_campaigns(session_factory, "mock-uk")
+    second = await sync_campaigns(session_factory, MockProvider(), "mock-uk")
     assert (second.inserted, second.updated) == (0, 4)
     assert _count(session_factory) == 4
 
 
-def test_new_day_creates_new_snapshot(session_factory):
+async def test_new_day_creates_new_snapshot(session_factory):
     day1 = lambda: datetime(2026, 12, 1, 9, tzinfo=UTC)  # noqa: E731
     day2 = lambda: datetime(2026, 12, 2, 9, tzinfo=UTC)  # noqa: E731
-    sync_campaigns(session_factory, "mock-us", now=day1)
-    sync_campaigns(session_factory, "mock-us", now=day2)
+    await sync_campaigns(session_factory, MockProvider(), "mock-us", now=day1)
+    await sync_campaigns(session_factory, MockProvider(), "mock-us", now=day2)
     assert _count(session_factory) == 8
 
 
-def test_round_trip_keeps_money_exact(session_factory):
-    sync_campaigns(session_factory, "mock-uk")
+async def test_round_trip_keeps_money_exact(session_factory):
+    await sync_campaigns(session_factory, MockProvider(), "mock-uk")
     with session_factory() as s:
         campaigns = CampaignSnapshotRepository(s).latest("mock-uk")
     assert len(campaigns) == 4
@@ -57,8 +58,8 @@ def test_round_trip_keeps_money_exact(session_factory):
     assert paused.state == "paused" and paused.end_date is not None
 
 
-def test_accounts_are_isolated(session_factory):
-    sync_campaigns(session_factory, "mock-us")
+async def test_accounts_are_isolated(session_factory):
+    await sync_campaigns(session_factory, MockProvider(), "mock-us")
     with session_factory() as s:
         assert CampaignSnapshotRepository(s).latest("mock-uk") == []
 
@@ -66,7 +67,7 @@ def test_accounts_are_isolated(session_factory):
 async def test_sync_campaigns_tool(settings):
     async with Client(create_server(settings)) as client:
         names = sorted(t.name for t in await client.list_tools())
-        assert names == ["get_campaigns", "sync_campaigns"]
+        assert "sync_campaigns" in names
         result = await client.call_tool("sync_campaigns", {"account_id": "mock-uk"})
         assert result.structured_content["inserted"] == 4
         assert result.structured_content["total"] == 4
