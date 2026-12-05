@@ -1,23 +1,15 @@
-"""Provider-neutral domain models.
+"""Campaign domain: campaigns and their performance metrics.
 
-Every provider (Amazon, Google, Meta) must translate its own API shapes into
-these models. Nothing in this file may mention a specific ad platform.
+Every provider translates its own campaign shapes into these models.
 """
 
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-
-class Provider(StrEnum):
-    """Which ad platform an object came from. Core code never branches on this."""
-
-    MOCK = "mock"
-    AMAZON = "amazon"
-    GOOGLE = "google"
-    META = "meta"
+from openads.core.models.common import Money, Provider
 
 
 class CampaignState(StrEnum):
@@ -32,13 +24,6 @@ class CampaignType(StrEnum):
     SPONSORED_DISPLAY = "sponsored_display"
     SEARCH = "search"
     SOCIAL = "social"
-
-
-class Money(BaseModel):
-    """Amount plus currency. Never store money as a float."""
-
-    amount: Decimal
-    currency: str = Field(min_length=3, max_length=3, examples=["USD", "GBP"])
 
 
 class Campaign(BaseModel):

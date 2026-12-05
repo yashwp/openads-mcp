@@ -43,6 +43,26 @@ Claude -> MCP tools (src/openads/mcp) -> analytics (src/openads/analytics)
                                    data layer (src/openads/data) persists snapshots
 ```
 
+## Layout
+
+One module per domain in every layer. Import from the package, never the module.
+
+```
+src/openads/
+  core/models/        Pydantic domain models
+    common.py         Provider, Money
+    campaigns.py      Campaign, CampaignMetrics
+  data/models/        SQLAlchemy tables (every module must be imported in __init__.py)
+    base.py           Base and portability rules
+    campaigns.py      CampaignSnapshot
+  data/repositories/  domain <-> row translation
+    campaigns.py      CampaignSnapshotRepository
+```
+
+Adding a domain such as keywords: create `keywords.py` in each of the three
+packages and export its classes from each `__init__.py`. `tests/test_structure.py`
+fails if a table is not registered.
+
 ## License
 
 MIT

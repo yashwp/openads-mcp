@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 
 from openads.config import Settings
 from openads.data.models import CampaignSnapshot
-from openads.data.repository import CampaignSnapshotRepository
+from openads.data.repositories import CampaignSnapshotRepository
 from openads.data.sync import sync_campaigns
 from openads.server import create_server
 

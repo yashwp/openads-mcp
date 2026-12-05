@@ -1,4 +1,4 @@
-"""Translate between domain models and table rows. Callers never touch ORM rows."""
+"""Campaign snapshots: translate between domain models and table rows. Callers never touch ORM rows."""
 
 from datetime import date, datetime
 

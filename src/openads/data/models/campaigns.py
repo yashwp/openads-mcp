@@ -1,20 +1,12 @@
-"""Database tables. Mirrors openads.core.models, adds snapshot bookkeeping.
-
-Portability rules, so the same code runs on SQLite, Postgres and RDS:
-- Enums are stored as plain strings, not native database enum types.
-- Money is Numeric (exact), never Float.
-- No dialect-specific column types or SQL.
-"""
+"""Campaign tables. Mirrors openads.core.models.campaigns, adds snapshot bookkeeping."""
 
 from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import Date, DateTime, Integer, Numeric, String, UniqueConstraint
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column
 
-
-class Base(DeclarativeBase):
-    """Parent of every table. Base.metadata knows the full schema."""
+from openads.data.models.base import Base
 
 
 class CampaignSnapshot(Base):

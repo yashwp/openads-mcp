@@ -11,7 +11,7 @@ from dotenv import dotenv_values
 
 from openads.data.db import make_engine, make_session_factory
 from openads.data.models import Base
-from openads.data.repository import CampaignSnapshotRepository
+from openads.data.repositories import CampaignSnapshotRepository
 from openads.data.sync import sync_campaigns
 
 # Real env var first, then .env. python-dotenv ships with pydantic-settings.

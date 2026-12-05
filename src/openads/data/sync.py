@@ -11,7 +11,7 @@ from pydantic import BaseModel, computed_field
 from sqlalchemy.orm import Session, sessionmaker
 
 from openads.core.models import Campaign
-from openads.data.repository import CampaignSnapshotRepository
+from openads.data.repositories import CampaignSnapshotRepository
 from openads.providers.mock_data import mock_campaigns
 
 
