@@ -374,7 +374,7 @@ reports at once; `--account UK` does one. Each account's range ends on its own l
 decided by its timezone. The command waits until every report is built.
 
 To run it every morning, create a Windows Task Scheduler task that runs
-`uv --directory C:\path	o\openads-mcp run openads-reports fetch --all --refresh` (macOS and
+`uv --directory C:/path/to/openads-mcp run openads-reports fetch --all --refresh` (macOS and
 Linux: a cron job with the same command). Amazon keeps about 95 days of report data.
 
 KDP royalties and organic sales are not in any Amazon API. Ads data covers sales attributed
