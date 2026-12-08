@@ -5,6 +5,7 @@ Layout:
     campaigns.py  CampaignSnapshot
     actions.py    ActionPlanRow, AuditLogRow (append-only)
     reports.py    ReportRequestRow, ReportDayRow (cached platform reports)
+    sales.py      SalesImportRow, RoyaltyLineRow, OrderLineRow, PagesReadRow (publisher sales)
 
 Every table module MUST be imported here. SQLAlchemy only knows a table once
 its class has been imported, so a module missing from this file is silently
@@ -15,5 +16,7 @@ from openads.data.models.actions import ActionPlanRow, AuditLogRow
 from openads.data.models.base import Base
 from openads.data.models.campaigns import CampaignSnapshot
 from openads.data.models.reports import ReportDayRow, ReportRequestRow
+from openads.data.models.sales import OrderLineRow, PagesReadRow, RoyaltyLineRow, SalesImportRow
 
-__all__ = ["ActionPlanRow", "AuditLogRow", "Base", "CampaignSnapshot", "ReportDayRow", "ReportRequestRow"]
+__all__ = ["ActionPlanRow", "AuditLogRow", "Base", "CampaignSnapshot", "OrderLineRow", "PagesReadRow", "ReportDayRow", "ReportRequestRow",
+           "RoyaltyLineRow", "SalesImportRow"]

@@ -27,6 +27,8 @@ READ_TOOLS = sorted([
     # Milestone 6.5: accounts, targets, performance, report refresh.
     "get_accounts", "get_targets", "get_campaign_performance", "get_daily_performance", "compare_days",
     "get_targeting_performance", "get_placement_performance", "refresh_reports",
+    # Book sales: import KDP downloads from the configured folder, dashboard, profit per book.
+    "import_sales_reports", "get_royalty_dashboard", "get_book_profit",
 ])
 
 

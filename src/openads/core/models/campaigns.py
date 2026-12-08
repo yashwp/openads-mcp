@@ -104,3 +104,13 @@ class PlacementPerformance(Performance):
     placement: Placement
     start_date: date
     end_date: date
+
+
+class AdvertisedProductPerformance(Performance):
+    """One advertised product (book) in one campaign over a date range. Links ad spend to a book."""
+
+    campaign_id: str
+    ad_group_id: str | None = None
+    asin: str
+    start_date: date
+    end_date: date

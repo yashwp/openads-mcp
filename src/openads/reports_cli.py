@@ -43,6 +43,7 @@ async def fetch(account: str | None, days: int, refresh: bool) -> None:
         "targeting": lambda: provider.get_targeting_performance(acct, start, end),
         "search terms": lambda: provider.get_search_terms(acct, start, end),
         "placements": lambda: provider.get_placement_performance(acct, start, end),
+        "books": lambda: provider.get_advertised_product_performance(acct, start, end),
     }
     done: dict[str, list] = {}
     began = time.monotonic()
@@ -69,7 +70,8 @@ async def fetch(account: str | None, days: int, refresh: bool) -> None:
           f"spend {spend:.2f}  orders {sum(r.orders for r in daily)}  sales {sales:.2f}  "
           f"ROAS {(sales / spend if spend else 0):.2f}")
     print(f"Rows: {len(daily)} campaign-days, {len(done['targeting'])} targets, "
-          f"{len(done['search terms'])} search terms, {len(done['placements'])} placement rows")
+          f"{len(done['search terms'])} search terms, {len(done['placements'])} placement rows, "
+          f"{len(done['books'])} book rows")
 
 
 def main(argv: list[str] | None = None) -> None:

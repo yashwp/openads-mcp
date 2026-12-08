@@ -9,6 +9,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from openads.core.errors import InvalidRequestError, NotFoundError
 from openads.core.models import (
     Account,
+    AdvertisedProductPerformance,
     Campaign,
     CampaignMetrics,
     CampaignState,
@@ -36,6 +37,9 @@ _PLACEMENT_SHARE = {
     Placement.REST_OF_SEARCH: Decimal("0.3"),
     Placement.PRODUCT_PAGES: Decimal("0.2"),
 }
+
+#: Books the mock campaigns advertise.
+MOCK_ASINS = ("B0MOCK0001", "B0MOCK0002")
 
 #: Mock account id -> currency.
 ACCOUNTS = {"mock-us": "USD", "mock-uk": "GBP"}
@@ -203,6 +207,22 @@ class MockProvider(AdProvider):
                     sales=Money(amount=(m.sales.amount * share).quantize(cent, ROUND_HALF_UP), currency=currency),
                 ))
         return rows
+
+    async def get_advertised_product_performance(
+        self, account_id: str, start_date: date, end_date: date, campaign_id: str | None = None
+    ) -> list[AdvertisedProductPerformance]:
+        """Each mock campaign advertises one of two mock books, alternating."""
+        self._check_range(account_id, start_date, end_date)
+        order = sorted(self._campaigns[account_id])
+        return [
+            AdvertisedProductPerformance(
+                campaign_id=m.campaign_id, asin=MOCK_ASINS[order.index(m.campaign_id) % len(MOCK_ASINS)],
+                start_date=start_date, end_date=end_date, impressions=m.impressions, clicks=m.clicks,
+                orders=m.orders, spend=m.spend, sales=m.sales,
+            )
+            for m in await self.get_campaign_metrics(account_id, start_date, end_date)
+            if m.impressions and (not campaign_id or m.campaign_id == campaign_id)
+        ]
 
     # Write ---------------------------------------------------------------
 

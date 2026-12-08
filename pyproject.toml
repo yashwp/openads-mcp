@@ -19,6 +19,7 @@ dependencies = [
 openads = "openads.server:main"
 openads-amazon-auth = "openads.providers.amazon.cli:main"
 openads-reports = "openads.reports_cli:main"
+openads-sales = "openads.sales_cli:main"
 
 [dependency-groups]
 dev = [

@@ -12,6 +12,7 @@ from abc import ABC, abstractmethod
 from datetime import date
 
 from openads.core.models import (
+    AdvertisedProductPerformance,
     Account,
     Campaign,
     CampaignMetrics,
@@ -96,6 +97,12 @@ class AdProvider(ABC):
         self, account_id: str, start_date: date, end_date: date, campaign_id: str | None = None
     ) -> list[PlacementPerformance]:
         """Performance per campaign per placement summed over the range."""
+
+    @abstractmethod
+    async def get_advertised_product_performance(
+        self, account_id: str, start_date: date, end_date: date, campaign_id: str | None = None
+    ) -> list[AdvertisedProductPerformance]:
+        """Performance per advertised product (book) per campaign summed over the range."""
 
     async def refresh_reports(self, account_id: str, start_date: date, end_date: date) -> list[str]:
         """Re-fetch cached performance for a range. Providers without a report cache have nothing to do."""

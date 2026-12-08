@@ -28,6 +28,7 @@ from openads.core.errors import (
 )
 from openads.core.models import (
     Account,
+    AdvertisedProductPerformance,
     Campaign,
     CampaignMetrics,
     DailyCampaignMetrics,
@@ -235,6 +236,13 @@ class AmazonProvider(AdProvider):
     ) -> list[PlacementPerformance]:
         rows, _, cur = await self._rows(account_id, "placement_daily", start_date, end_date)
         found = mapping.placement_performance(rows, cur, start_date, end_date)
+        return [p for p in found if not campaign_id or p.campaign_id == campaign_id]
+
+    async def get_advertised_product_performance(
+        self, account_id: str, start_date: date, end_date: date, campaign_id: str | None = None
+    ) -> list[AdvertisedProductPerformance]:
+        rows, _, cur = await self._rows(account_id, "advertised_product_daily", start_date, end_date)
+        found = mapping.advertised_products(rows, cur, start_date, end_date)
         return [p for p in found if not campaign_id or p.campaign_id == campaign_id]
 
     async def refresh_reports(self, account_id: str, start_date: date, end_date: date) -> list[str]:

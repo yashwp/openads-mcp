@@ -8,8 +8,9 @@ Amazon Ads first. Google Ads and Meta Ads next. No platform-specific logic in th
 Milestone 6.5: live Amazon reads. Accounts in every marketplace, campaigns with delivery
 status, bidding strategy and top-of-search adjustment, keywords, auto-targeting groups and
 product targets with bids, and daily performance per campaign, target, search term and
-placement, cached in the database. Actions (Milestone 6) run on mock data; Amazon writes are
-not enabled yet.
+placement, cached in the database. Book sales: KDP royalties, orders and Kindle Unlimited
+pages imported from KDP report downloads, with profit per book (royalty minus ad spend).
+Actions (Milestone 6) run on mock data; Amazon writes are not enabled yet.
 
 | Tool | What it does |
 |---|---|
@@ -32,6 +33,9 @@ not enabled yet.
 | `get_targeting_performance` | Per keyword and target: bid, impressions, clicks, spend, orders, sales, ACOS |
 | `get_placement_performance` | Top of search, rest of search, product pages per campaign |
 | `refresh_reports` | Re-pull cached performance (sales keep arriving for 14 days) |
+| `import_sales_reports` | Import every `KDP_*.xlsx` from `SALES_IMPORT_DIR`. Re-imports replace their dates |
+| `get_royalty_dashboard` | Royalties per currency, orders, last day's orders, KENP pages, per book and marketplace |
+| `get_book_profit` | Per book in one marketplace: KDP royalty minus ad spend, with ad sales and orders |
 | `get_negative_keywords` | Terms currently blocked |
 | `plan_actions` | Check changes against live state and guardrails. `review` or `dry_run` (logs as simulated) |
 | `get_audit_log` | Every dry run and applied, rejected, failed or skipped change |
@@ -125,7 +129,28 @@ To run it every morning, create a Windows Task Scheduler task that runs that com
 `D:\openads\openads-mcp` as the start folder. Amazon keeps about 95 days of report data.
 
 KDP royalties and organic sales are not in any Amazon API. Ads data covers sales attributed
-to ads only.
+to ads only; the next section adds the rest.
+
+## Book sales (KDP)
+
+KDP has no public API. Its report site's download link works only with your logged-in browser
+session, and OpenAds never handles your Amazon login, so sales come in as downloads:
+
+1. In KDP Reports, download any report (Orders, KENP or Royalties Estimator) for the days you
+   want. Each download is the same workbook with every sheet, named `KDP_*.xlsx`.
+2. Import from your Downloads folder (`SALES_IMPORT_DIR`):
+
+```powershell
+uv run openads-sales import
+uv run openads-sales dashboard
+```
+
+Or ask Claude to "import my KDP reports". A file replaces stored sales for the dates it covers,
+so downloading this month again each day keeps estimates current and never double counts. An
+unchanged file is skipped. Royalties stay in each marketplace's currency.
+
+`get_book_profit` joins KDP royalties to ad spend per ASIN for one ad account's marketplace.
+Kindle Unlimited page royalties are not in KDP's export, so only pages read are shown.
 
 Secrets are read only from the environment or `.env`, held as `SecretStr` (masked in logs and
 tracebacks), and error messages name the variable, never its value. In production use a secret
@@ -169,6 +194,7 @@ src/openads/
     search_terms.py   SearchTerm
     targets.py        Target, TargetKind, TargetingPerformance
     accounts.py       Account
+    sales.py          RoyaltyLine, OrderLine, PagesReadLine, SalesImport (publisher sales)
     actions.py        Action union: UpdateBid, PauseCampaign, AddNegativeKeyword, UpdateBudget
   actions/            Phase 2: guardrails, planner (pure), executor, ActionService
   data/models/        SQLAlchemy tables (every module must be imported in __init__.py)
@@ -176,18 +202,22 @@ src/openads/
     campaigns.py      CampaignSnapshot
     actions.py        ActionPlanRow, AuditLogRow (append-only)
     reports.py        ReportRequestRow, ReportDayRow (Amazon report cache)
+    sales.py          SalesImportRow, RoyaltyLineRow, OrderLineRow, PagesReadRow
   data/migrations/    Alembic migrations
   data/repositories/  domain <-> row translation
     campaigns.py      CampaignSnapshotRepository
     actions.py        ActionPlanRepository, AuditLogRepository
     reports.py        ReportStore: cached days, running jobs, rows
+    sales.py          SalesRepository: replace a date range, read ranges
+  data/sales_import.py  find and import report files
   analytics/          pure functions, one module per analysis
     waste.py, negatives.py, harvesting.py, bids.py, budgets.py, summary.py
     service.py        fetch once from the provider, run everything
     reports.py        daily / weekly / executive, Markdown renderer
+    royalties.py      royalty dashboard, profit per book
   providers/
     base.py           AdProvider interface every adapter implements
-    registry.py       ADS_PROVIDER -> adapter
+    registry.py       ADS_PROVIDER -> adapter; sales report file -> parser
     mock/             sample data, one module per domain
     amazon/           Amazon adapter. The only place Amazon code may live
       settings.py     validated credentials (SecretStr)
@@ -197,6 +227,8 @@ src/openads/
       reports.py      report specs and the request, poll, cache cycle
       provider.py     AmazonProvider: region routing, reads
       cli.py          openads-amazon-auth login | check
+      kdp.py          KDP Reports workbook parser
+  xlsx.py             minimal .xlsx reader (standard library)
 ```
 
 Adding a domain such as keywords: create `keywords.py` in each of the three

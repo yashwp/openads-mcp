@@ -334,7 +334,7 @@ async def test_report_range_limits(amazon):
 
 async def test_refresh_requests_every_kind(amazon, fake):
     started = await amazon.refresh_reports("US", D1, D2)
-    assert len(started) == 4 and len(fake.reports) == 4
+    assert len(started) == 5 and len(fake.reports) == 5  # campaign, targeting, search term, placement, product
 
 
 def test_chunks_split_long_and_gapped_ranges():

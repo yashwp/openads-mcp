@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     #: Where report files are written.
     reports_dir: Path = Path("reports")
 
+    #: Folder the sales import reads publisher report downloads from (KDP_*.xlsx).
+    #: The MCP tool reads only from here, never from a path Claude passes in.
+    sales_import_dir: Path = Path.home() / "Downloads"
+
     #: Timezone for timestamps shown in reports. Data is stored in UTC.
     report_timezone: str = "Asia/Kolkata"
 

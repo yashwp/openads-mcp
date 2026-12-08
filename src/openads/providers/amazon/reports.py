@@ -55,6 +55,10 @@ SPECS = {
         "placement performance", "spCampaigns", ["campaign", "campaignPlacement"],
         ["date", "campaignId", "placementClassification", *_PERF],
     ),
+    "advertised_product_daily": ReportSpec(
+        "advertised book performance", "spAdvertisedProduct", ["advertiser"],
+        ["date", "campaignId", "adGroupId", "advertisedAsin", *_PERF],
+    ),
 }
 
 

@@ -10,6 +10,7 @@ from decimal import Decimal
 from typing import Any
 
 from openads.core.models import (
+    AdvertisedProductPerformance,
     BiddingStrategy,
     Campaign,
     CampaignMetrics,
@@ -275,4 +276,15 @@ def placement_performance(rows: list[dict], currency: str, start: date, end: dat
     return [
         PlacementPerformance(campaign_id=cid, placement=p, start_date=start, end_date=end, **_counters(g, currency))
         for (cid, p), g in grouped.items()
+    ]
+
+
+def advertised_products(rows: list[dict], currency: str, start: date, end: date) -> list[AdvertisedProductPerformance]:
+    grouped: dict[tuple[str, str, str], list[dict]] = defaultdict(list)
+    for r in rows:
+        grouped[(str(r["campaignId"]), str(r.get("adGroupId") or ""), r["advertisedAsin"])].append(r)
+    return [
+        AdvertisedProductPerformance(campaign_id=cid, ad_group_id=agid or None, asin=asin, start_date=start,
+                                     end_date=end, **_counters(g, currency))
+        for (cid, agid, asin), g in grouped.items()
     ]
