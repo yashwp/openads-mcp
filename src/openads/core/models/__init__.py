@@ -2,11 +2,12 @@
 
 Layout:
     common.py        shared types (Provider, Money, Performance)
-    campaigns.py     Campaign, CampaignMetrics and their enums
+    accounts.py      Account
+    campaigns.py     Campaign, CampaignMetrics, DailyCampaignMetrics, PlacementPerformance and enums
+    targets.py       Target, TargetKind, TargetingPerformance
     keywords.py      Keyword, MatchType, KeywordState
     search_terms.py  SearchTerm
     actions.py       Action union: UpdateBid, PauseCampaign, AddNegativeKeyword, UpdateBudget
-    (later)          ad_groups.py, reports.py
 
 Import from the package, not the module: `from openads.core.models import Campaign`.
 Moving a class between modules then never breaks callers.
@@ -20,10 +21,23 @@ from openads.core.models.actions import (
     UpdateBid,
     UpdateBudget,
 )
-from openads.core.models.campaigns import Campaign, CampaignMetrics, CampaignState, CampaignType
+from openads.core.models.accounts import Account
+from openads.core.models.campaigns import (
+    BiddingStrategy,
+    Campaign,
+    CampaignMetrics,
+    CampaignState,
+    CampaignType,
+    DailyCampaignMetrics,
+    Placement,
+    PlacementAdjustment,
+    PlacementPerformance,
+    TargetingType,
+)
 from openads.core.models.common import Money, OptionalRatio, Performance, Provider, Ratio
 from openads.core.models.keywords import Keyword, KeywordState, MatchType, NegativeKeyword, NegativeMatchType
 from openads.core.models.search_terms import SearchTerm
+from openads.core.models.targets import AUTO_KINDS, Target, TargetingPerformance, TargetKind, TargetState
 
 __all__ = [
     "Action",
@@ -32,6 +46,18 @@ __all__ = [
     "PauseCampaign",
     "UpdateBid",
     "UpdateBudget",
+    "AUTO_KINDS",
+    "Account",
+    "BiddingStrategy",
+    "DailyCampaignMetrics",
+    "Placement",
+    "PlacementAdjustment",
+    "PlacementPerformance",
+    "Target",
+    "TargetKind",
+    "TargetState",
+    "TargetingPerformance",
+    "TargetingType",
     "Campaign",
     "CampaignMetrics",
     "CampaignState",

@@ -3,14 +3,20 @@
 Writes change this instance's copy only. Nothing persists, nothing leaves the process.
 """
 
-from datetime import date
-from decimal import Decimal
+from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
 from openads.core.errors import InvalidRequestError, NotFoundError
 from openads.core.models import (
+    Account,
     Campaign,
     CampaignMetrics,
     CampaignState,
+    DailyCampaignMetrics,
+    Placement,
+    PlacementPerformance,
+    Target,
+    TargetingPerformance,
     Keyword,
     Money,
     NegativeKeyword,
@@ -21,7 +27,15 @@ from openads.core.models import (
 from openads.providers.base import AdProvider
 from openads.providers.mock.campaigns import build_campaigns
 from openads.providers.mock.keywords import build_keywords
-from openads.providers.mock.search_terms import build_search_terms
+from openads.providers.mock.search_terms import build_search_terms, build_targeting_totals
+from openads.providers.mock.targets import build_targets
+
+#: Share of each campaign's traffic per placement. Deterministic split for sample data.
+_PLACEMENT_SHARE = {
+    Placement.TOP_OF_SEARCH: Decimal("0.5"),
+    Placement.REST_OF_SEARCH: Decimal("0.3"),
+    Placement.PRODUCT_PAGES: Decimal("0.2"),
+}
 
 #: Mock account id -> currency.
 ACCOUNTS = {"mock-us": "USD", "mock-uk": "GBP"}
@@ -39,6 +53,7 @@ class MockProvider(AdProvider):
             acct: {k.id: k for k in build_keywords(acct, cur)} for acct, cur in ACCOUNTS.items()
         }
         self._negatives: dict[str, list[NegativeKeyword]] = {acct: [] for acct in ACCOUNTS}
+        self._targets = {acct: build_targets(acct, cur) for acct, cur in ACCOUNTS.items()}
 
     def _currency(self, account_id: str) -> str:
         if account_id not in ACCOUNTS:
@@ -109,6 +124,85 @@ class MockProvider(AdProvider):
     async def get_negative_keywords(self, account_id: str, campaign_id: str | None = None) -> list[NegativeKeyword]:
         self._currency(account_id)
         return [n for n in self._negatives[account_id] if not campaign_id or n.campaign_id == campaign_id]
+
+    async def get_accounts(self) -> list[Account]:
+        names = {"mock-us": "Mock author (US)", "mock-uk": "Mock author (UK)"}
+        return [
+            Account(id=acct, provider=Provider.MOCK, name=names[acct], country_code=acct[-2:].upper(), currency=cur)
+            for acct, cur in ACCOUNTS.items()
+        ]
+
+    async def get_targets(self, account_id: str, campaign_id: str | None = None) -> list[Target]:
+        self._currency(account_id)
+        if campaign_id:
+            await self.get_campaign(account_id, campaign_id)
+        return [t for t in self._targets[account_id] if not campaign_id or t.campaign_id == campaign_id]
+
+    def _check_range(self, account_id: str, start_date: date, end_date: date) -> str:
+        currency = self._currency(account_id)
+        if start_date > end_date:
+            raise InvalidRequestError("start_date must be on or before end_date.")
+        return currency
+
+    async def get_daily_campaign_metrics(
+        self, account_id: str, start_date: date, end_date: date, campaign_id: str | None = None
+    ) -> list[DailyCampaignMetrics]:
+        self._check_range(account_id, start_date, end_date)
+        rows = []
+        day = start_date
+        while day <= end_date:
+            for m in await self.get_campaign_metrics(account_id, day, day):
+                if m.impressions and (not campaign_id or m.campaign_id == campaign_id):
+                    rows.append(DailyCampaignMetrics(
+                        campaign_id=m.campaign_id, date=day, impressions=m.impressions, clicks=m.clicks,
+                        orders=m.orders, spend=m.spend, sales=m.sales,
+                    ))
+            day += timedelta(days=1)
+        return rows
+
+    async def get_targeting_performance(
+        self, account_id: str, start_date: date, end_date: date, campaign_id: str | None = None
+    ) -> list[TargetingPerformance]:
+        currency = self._check_range(account_id, start_date, end_date)
+        keywords = self._keywords[account_id]
+        targets = {t.id: t for t in self._targets[account_id]}
+        rows = []
+        for target_id, (cid, agid, imp, clk, orders, spend, sales) in build_targeting_totals(
+            account_id, currency, start_date, end_date
+        ).items():
+            if campaign_id and cid != campaign_id:
+                continue
+            if target_id in keywords:
+                kw = keywords[target_id]
+                kind, text, match, bid = "keyword", kw.text, kw.match_type.value, kw.bid
+            else:
+                t = targets[target_id]
+                kind, text, match, bid = t.kind.value, t.expression, None, t.bid
+            rows.append(TargetingPerformance(
+                campaign_id=cid, ad_group_id=agid, target_id=target_id, kind=kind, text=text, match_type=match,
+                bid=bid, start_date=start_date, end_date=end_date, impressions=imp, clicks=clk, orders=orders,
+                spend=Money(amount=spend, currency=currency), sales=Money(amount=sales, currency=currency),
+            ))
+        return rows
+
+    async def get_placement_performance(
+        self, account_id: str, start_date: date, end_date: date, campaign_id: str | None = None
+    ) -> list[PlacementPerformance]:
+        currency = self._check_range(account_id, start_date, end_date)
+        cent = Decimal("0.01")
+        rows = []
+        for m in await self.get_campaign_metrics(account_id, start_date, end_date):
+            if not m.impressions or (campaign_id and m.campaign_id != campaign_id):
+                continue
+            for placement, share in _PLACEMENT_SHARE.items():
+                rows.append(PlacementPerformance(
+                    campaign_id=m.campaign_id, placement=placement, start_date=start_date, end_date=end_date,
+                    impressions=int(m.impressions * share), clicks=int(m.clicks * share),
+                    orders=int(m.orders * share),
+                    spend=Money(amount=(m.spend.amount * share).quantize(cent, ROUND_HALF_UP), currency=currency),
+                    sales=Money(amount=(m.sales.amount * share).quantize(cent, ROUND_HALF_UP), currency=currency),
+                ))
+        return rows
 
     # Write ---------------------------------------------------------------
 

@@ -20,6 +20,8 @@ class SearchTerm(Performance):
     campaign_id: str
     ad_group_id: str
     keyword_id: str | None = None
+    #: What matched the query: keyword text, or an auto group such as "close-match".
+    matched_by: str | None = None
     query: str
     start_date: date
     end_date: date

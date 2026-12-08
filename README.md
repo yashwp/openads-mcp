@@ -5,9 +5,11 @@ Amazon Ads first. Google Ads and Meta Ads next. No platform-specific logic in th
 
 ## Status
 
-Milestone 6: actions. Bid changes, pausing, negative keywords and budget changes go
-through review, dry run, guardrails and a one-time token, and every change lands in an
-append-only audit log. Execution is off by default.
+Milestone 6.5: live Amazon reads. Accounts in every marketplace, campaigns with delivery
+status, bidding strategy and top-of-search adjustment, keywords, auto-targeting groups and
+product targets with bids, and daily performance per campaign, target, search term and
+placement, cached in the database. Actions (Milestone 6) run on mock data; Amazon writes are
+not enabled yet.
 
 | Tool | What it does |
 |---|---|
@@ -22,6 +24,14 @@ append-only audit log. Execution is off by default.
 | `suggest_bid_changes` | Bids steered toward target ACOS, at most 30% per step |
 | `suggest_budget_changes` | Profitable, budget-capped campaigns, at most 2x |
 | `generate_report` | Daily, weekly or executive report, saved as Markdown |
+| `get_accounts` | Every account (one per marketplace) with currency |
+| `get_targets` | Auto groups (close, loose, substitutes, complements), product and category targets, with bids |
+| `get_campaign_performance` | Per campaign over a range, including Kindle pages read from ads |
+| `get_daily_performance` | Per campaign per day |
+| `compare_days` | Each campaign on a day against the day before, biggest movement first |
+| `get_targeting_performance` | Per keyword and target: bid, impressions, clicks, spend, orders, sales, ACOS |
+| `get_placement_performance` | Top of search, rest of search, product pages per campaign |
+| `refresh_reports` | Re-pull cached performance (sales keep arriving for 14 days) |
 | `get_negative_keywords` | Terms currently blocked |
 | `plan_actions` | Check changes against live state and guardrails. `review` or `dry_run` (logs as simulated) |
 | `get_audit_log` | Every dry run and applied, rejected, failed or skipped change |
@@ -93,7 +103,29 @@ All thresholds live in `src/openads/analytics/thresholds.py`.
 3. `uv run openads-amazon-auth login`: approve in the browser, paste the redirected URL back.
    The refresh token goes straight into `.env` and is only shown masked.
 4. `uv run openads-amazon-auth check`: refreshes an access token and lists your profiles in every region.
-5. Set `ADS_PROVIDER=amazon`.
+5. Set `ADS_PROVIDER=amazon` and `DEFAULT_ACCOUNT_ID=US` (or a profile id).
+
+Account ids are Amazon profile ids. A country code (`US`, `UK`, `CA`, `AU`) works too when the
+country has one profile. One login covers every region; each account is routed to its region.
+
+### Reports take time
+
+Amazon builds performance reports in the background, usually 5 to 40 minutes. The first
+question about new days answers "still building, ask again later" and starts the job. Every
+row is stored per day, so later questions about any range inside it are instant.
+
+Pull ahead of time, and refresh the last 14 days daily (Amazon keeps crediting sales to ads
+for 14 days after a click):
+
+```powershell
+uv run openads-reports fetch --account US --days 14 --refresh
+```
+
+To run it every morning, create a Windows Task Scheduler task that runs that command with
+`D:\openads\openads-mcp` as the start folder. Amazon keeps about 95 days of report data.
+
+KDP royalties and organic sales are not in any Amazon API. Ads data covers sales attributed
+to ads only.
 
 Secrets are read only from the environment or `.env`, held as `SecretStr` (masked in logs and
 tracebacks), and error messages name the variable, never its value. In production use a secret
@@ -135,16 +167,20 @@ src/openads/
     campaigns.py      Campaign, CampaignMetrics
     keywords.py       Keyword, MatchType
     search_terms.py   SearchTerm
+    targets.py        Target, TargetKind, TargetingPerformance
+    accounts.py       Account
     actions.py        Action union: UpdateBid, PauseCampaign, AddNegativeKeyword, UpdateBudget
   actions/            Phase 2: guardrails, planner (pure), executor, ActionService
   data/models/        SQLAlchemy tables (every module must be imported in __init__.py)
     base.py           Base and portability rules
     campaigns.py      CampaignSnapshot
     actions.py        ActionPlanRow, AuditLogRow (append-only)
+    reports.py        ReportRequestRow, ReportDayRow (Amazon report cache)
   data/migrations/    Alembic migrations
   data/repositories/  domain <-> row translation
     campaigns.py      CampaignSnapshotRepository
     actions.py        ActionPlanRepository, AuditLogRepository
+    reports.py        ReportStore: cached days, running jobs, rows
   analytics/          pure functions, one module per analysis
     waste.py, negatives.py, harvesting.py, bids.py, budgets.py, summary.py
     service.py        fetch once from the provider, run everything
@@ -156,7 +192,10 @@ src/openads/
     amazon/           Amazon adapter. The only place Amazon code may live
       settings.py     validated credentials (SecretStr)
       auth.py         Login with Amazon: consent URL, code exchange, cached tokens
-      client.py       Ads API HTTP client, profiles
+      client.py       Ads API HTTP client: profiles, paged lists, async reports
+      mapping.py      Amazon JSON -> OpenAds models (pure)
+      reports.py      report specs and the request, poll, cache cycle
+      provider.py     AmazonProvider: region routing, reads
       cli.py          openads-amazon-auth login | check
 ```
 

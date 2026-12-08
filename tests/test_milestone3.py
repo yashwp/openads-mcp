@@ -24,6 +24,9 @@ READ_TOOLS = sorted([
     "suggest_bid_changes", "suggest_budget_changes", "generate_report",
     # Milestone 6: planning and audit change nothing; execute_plan is absent by default.
     "get_negative_keywords", "plan_actions", "get_audit_log",
+    # Milestone 6.5: accounts, targets, performance, report refresh.
+    "get_accounts", "get_targets", "get_campaign_performance", "get_daily_performance", "compare_days",
+    "get_targeting_performance", "get_placement_performance", "refresh_reports",
 ])
 
 
@@ -149,11 +152,12 @@ async def test_pause_campaign():
 # Amazon stub ---------------------------------------------------------------
 
 
-async def test_amazon_stub_explains_itself(amazon_env):
+async def test_amazon_writes_explain_themselves(amazon_env):
+    """Amazon reads are live since Milestone 6.5; writes stay off and say so, without any network call."""
     from openads.providers.amazon.settings import AmazonSettings, load
 
-    with pytest.raises(ProviderNotAvailableError, match="stub"):
-        await AmazonProvider(load(AmazonSettings)).get_campaigns("any")
+    with pytest.raises(ProviderNotAvailableError, match="not enabled"):
+        await AmazonProvider(load(AmazonSettings)).pause_campaign("US", "123")
 
 
 # MCP tools -----------------------------------------------------------------
@@ -195,8 +199,6 @@ async def test_swapping_provider_keeps_tools_identical(tmp_path, amazon_env):
         mock_tools = sorted(t.name for t in await mock_client.list_tools())
     async with Client(create_server(_settings(tmp_path, ads_provider="amazon"))) as amazon_client:
         assert sorted(t.name for t in await amazon_client.list_tools()) == mock_tools
-        with pytest.raises(ToolError, match="stub"):
-            await amazon_client.call_tool("get_campaigns", {})
 
 
 def test_only_providers_import_platform_adapters():

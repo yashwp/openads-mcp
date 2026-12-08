@@ -12,14 +12,19 @@ from abc import ABC, abstractmethod
 from datetime import date
 
 from openads.core.models import (
+    Account,
     Campaign,
     CampaignMetrics,
+    DailyCampaignMetrics,
     Keyword,
     Money,
     NegativeKeyword,
     NegativeMatchType,
+    PlacementPerformance,
     Provider,
     SearchTerm,
+    Target,
+    TargetingPerformance,
 )
 
 
@@ -65,6 +70,36 @@ class AdProvider(ABC):
     @abstractmethod
     async def get_negative_keywords(self, account_id: str, campaign_id: str | None = None) -> list[NegativeKeyword]:
         """Negative keywords in an account, optionally limited to one campaign."""
+
+    @abstractmethod
+    async def get_accounts(self) -> list[Account]:
+        """Every account the credentials can see. An account is one advertiser in one marketplace."""
+
+    @abstractmethod
+    async def get_targets(self, account_id: str, campaign_id: str | None = None) -> list[Target]:
+        """Non-keyword targets (auto groups, products, categories), optionally limited to one campaign."""
+
+    @abstractmethod
+    async def get_daily_campaign_metrics(
+        self, account_id: str, start_date: date, end_date: date, campaign_id: str | None = None
+    ) -> list[DailyCampaignMetrics]:
+        """One row per campaign per day with traffic in [start_date, end_date], inclusive."""
+
+    @abstractmethod
+    async def get_targeting_performance(
+        self, account_id: str, start_date: date, end_date: date, campaign_id: str | None = None
+    ) -> list[TargetingPerformance]:
+        """Performance per keyword and per target summed over the range, with current bids."""
+
+    @abstractmethod
+    async def get_placement_performance(
+        self, account_id: str, start_date: date, end_date: date, campaign_id: str | None = None
+    ) -> list[PlacementPerformance]:
+        """Performance per campaign per placement summed over the range."""
+
+    async def refresh_reports(self, account_id: str, start_date: date, end_date: date) -> list[str]:
+        """Re-fetch cached performance for a range. Providers without a report cache have nothing to do."""
+        return []
 
     # Write ---------------------------------------------------------------
     # Raw writes only. Review, dry run, guardrails and audit logging belong

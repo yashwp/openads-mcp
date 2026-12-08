@@ -19,8 +19,9 @@ def create_server(settings: Settings | None = None, provider: AdProvider | None 
     inject a provider directly. Normal startup picks it from ADS_PROVIDER.
     """
     settings = settings or get_settings()
-    provider = provider or create_provider(settings)
     engine = make_engine(settings.database_url)
+    session_factory = make_session_factory(engine)
+    provider = provider or create_provider(settings, session_factory)
     if settings.auto_migrate:
         init_db(engine)
 
@@ -35,7 +36,7 @@ def create_server(settings: Settings | None = None, provider: AdProvider | None 
             "user's explicit approval of the exact plan in this conversation."
         ),
     )
-    register_tools(mcp, ToolDeps(settings=settings, session_factory=make_session_factory(engine), provider=provider))
+    register_tools(mcp, ToolDeps(settings=settings, session_factory=session_factory, provider=provider))
     return mcp
 
 

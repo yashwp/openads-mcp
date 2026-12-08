@@ -51,8 +51,10 @@ def register_tools(mcp: FastMCP, deps: ToolDeps) -> None:
     """
     from openads.mcp.action_tools import register_action_tools
     from openads.mcp.analytics_tools import register_analytics_tools
+    from openads.mcp.performance_tools import register_performance_tools
 
     register_analytics_tools(mcp, deps)
+    register_performance_tools(mcp, deps)
     register_action_tools(mcp, deps)
     provider = deps.provider
 

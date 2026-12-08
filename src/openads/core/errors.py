@@ -34,3 +34,7 @@ class AuthenticationError(OpenAdsError):
 
 class ProviderRequestError(OpenAdsError):
     """The ad platform rejected or failed a request for a reason other than authentication."""
+
+
+class ReportPendingError(OpenAdsError):
+    """The platform is still building a report. The message says when it was requested; ask again later."""
