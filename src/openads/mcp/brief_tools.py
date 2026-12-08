@@ -68,9 +68,9 @@ def register_brief_tools(mcp: FastMCP, deps) -> None:
 
         Args:
             account_id: Limit to one account. Omit for every account.
-            day: Day to report on (YYYY-MM-DD). Omit for yesterday.
+            day: Day to report on (YYYY-MM-DD). Omit for each account's own last complete day
+                (its timezone decides: for a US account that is a different date than for an Indian one).
         """
-        report_day = day or deps.today() - timedelta(days=1)
         thresholds = Thresholds(
             target_acos=settings.target_acos,
             max_bid_change=settings.max_bid_change,
@@ -80,7 +80,7 @@ def register_brief_tools(mcp: FastMCP, deps) -> None:
         async def work() -> DailyBrief:
             accounts = await accounts_for(account_id)
             pending = deps.provider.problems() if isinstance(deps.provider, MultiProvider) else []
-            brief = await build_daily_brief(deps.provider, accounts, report_day, thresholds,
+            brief = await build_daily_brief(deps.provider, accounts, day, thresholds,
                                             settings.report_timezone, pending)
             if not settings.sales_enabled:
                 return brief

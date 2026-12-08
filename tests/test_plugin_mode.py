@@ -73,6 +73,17 @@ def test_blank_and_placeholder_settings_count_as_unset(monkeypatch):
     assert os.environ["SOMEONE_ELSES_VAR"] == ""  # not ours, left alone
 
 
+def test_multi_platform_mode_has_no_default_account_unless_set(monkeypatch):
+    # A blank DEFAULT_ACCOUNT_ID (what the plugin sends) is dropped at startup, so the sample default must not leak in.
+    assert Settings(_env_file=None).default_account_id == "mock-us"
+    assert Settings(_env_file=None, ads_providers="auto").default_account_id is None
+    assert Settings(_env_file=None, ads_providers="auto", default_account_id="amazon:US").default_account_id == "amazon:US"
+    monkeypatch.setenv("ADS_PROVIDERS", "auto")
+    monkeypatch.setenv("DEFAULT_ACCOUNT_ID", "")
+    paths.drop_blank_settings(set(Settings.model_fields))
+    assert Settings(_env_file=None).default_account_id is None
+
+
 def test_ads_providers_setting():
     assert Settings(_env_file=None).multi_provider is False
     assert Settings(_env_file=None, ads_providers="AUTO").provider_list is None
@@ -295,3 +306,21 @@ async def test_one_platform_failing_does_not_hide_the_others():
     m = MultiProvider({Provider.MOCK: MockProvider(), Provider.META: Expired()})
     assert {a.id for a in await m.get_accounts()} == {"mock:mock-us", "mock:mock-uk"}
     assert m.problems() == ["Meta: token expired"]
+
+
+def test_account_yesterday_uses_the_accounts_own_timezone():
+    from datetime import UTC, datetime
+
+    from openads.analytics.brief import account_yesterday
+    from openads.core.models import Account
+
+    # 03:30 UTC on 10 Dec is 09:00 in India, still the evening of 9 Dec in California.
+    now = datetime(2026, 12, 10, 3, 30, tzinfo=UTC)
+
+    def acct(tz):
+        return Account(id="x", provider=Provider.MOCK, name="x", currency="USD", timezone=tz)
+
+    assert account_yesterday(acct("Asia/Kolkata"), now).isoformat() == "2026-12-09"
+    assert account_yesterday(acct("America/Los_Angeles"), now).isoformat() == "2026-12-08"
+    assert account_yesterday(acct(None), now).isoformat() == "2026-12-09"
+    assert account_yesterday(acct("Not/AZone"), now).isoformat() == "2026-12-09"

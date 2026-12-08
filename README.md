@@ -20,7 +20,7 @@ Nothing changes an ad account: plans and dry runs only, and Google and Meta are 
 
 | Tool | What it does |
 |---|---|
-| `get_daily_brief` | **The daily answer.** Every account: yesterday vs the day before, delivery alerts, wasted spend, negatives, keywords to add, bid and budget changes, plus KDP royalties. Returns a ready to-do list |
+| `get_daily_brief` | **The daily answer.** Every account: its own last complete day (by its timezone) vs the day before, delivery alerts, wasted spend, negatives, keywords to add, bid and budget changes, plus KDP royalties. Returns a ready to-do list |
 | `today` (prompt) | Asks for the brief in a fixed, readable shape. `/openads:today` in the plugin |
 | `connect_ad_platform`, `finish_connecting` | Log in to Amazon or Google from the chat. Multi-platform mode only |
 | `list_conversion_options` | What an account can count as a result (conversion actions, leads, registrations), with recent counts |
@@ -366,11 +366,16 @@ Pull ahead of time, and refresh the last 14 days daily (Amazon keeps crediting s
 for 14 days after a click):
 
 ```powershell
-uv run openads-reports fetch --account US --days 14 --refresh
+uv run openads-reports fetch --all --days 14 --refresh
 ```
 
-To run it every morning, create a Windows Task Scheduler task that runs that command with
-the `openads-mcp` folder as the start folder (macOS and Linux: a cron job). Amazon keeps about 95 days of report data.
+`--all` covers every visible account (`ALLOWED_ACCOUNTS` applies) and asks Amazon for all their
+reports at once; `--account UK` does one. Each account's range ends on its own last complete day,
+decided by its timezone. The command waits until every report is built.
+
+To run it every morning, create a Windows Task Scheduler task that runs
+`uv --directory C:\path	o\openads-mcp run openads-reports fetch --all --refresh` (macOS and
+Linux: a cron job with the same command). Amazon keeps about 95 days of report data.
 
 KDP royalties and organic sales are not in any Amazon API. Ads data covers sales attributed
 to ads only; the next section adds the rest.

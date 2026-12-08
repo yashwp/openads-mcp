@@ -11,6 +11,7 @@ Book sales (royalties, orders) are added by the tool layer, which owns the datab
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel
 
@@ -19,7 +20,15 @@ from openads.analytics.reports import Report, ReportKind, _money, build_report
 from openads.analytics.royalties import RoyaltyDashboard
 from openads.analytics.thresholds import Thresholds
 from openads.core.errors import OpenAdsError, ReportPendingError
-from openads.core.models import Account, AccountGoal, ConversionOption, Measure, Money, SalesImportResult
+from openads.core.models import (
+    Account,
+    AccountGoal,
+    ConversionOption,
+    Measure,
+    Money,
+    Provider,
+    SalesImportResult,
+)
 from openads.providers.base import AdProvider
 
 #: A campaign with at least this many impressions the day before counts as "was delivering".
@@ -34,8 +43,23 @@ CPA_OVER_TARGET = Decimal("0.3")
 MAX_OPTIONS_SHOWN = 8
 
 
+def account_yesterday(account: Account, now: datetime | None = None) -> date:
+    """The last complete day in the account's own timezone.
+
+    A US account is still on yesterday's afternoon when it is already tomorrow in India, so
+    "yesterday" is decided per account, not once for the whole brief.
+    """
+    try:
+        tz = ZoneInfo(account.timezone) if account.timezone else UTC
+    except ZoneInfoNotFoundError:
+        tz = UTC
+    return (now or datetime.now(UTC)).astimezone(tz).date() - timedelta(days=1)
+
+
 class AccountBrief(BaseModel):
     account_id: str
+    #: The day this account's numbers are for (its own last complete day unless one was asked for).
+    day: date | None = None
     name: str
     currency: str
     #: ready: numbers below are complete. pending: the platform is still building a report.
@@ -61,7 +85,7 @@ class AccountBrief(BaseModel):
 
 
 class DailyBrief(BaseModel):
-    #: The day reported on (normally yesterday: platforms finalise a day after it ends).
+    #: The latest day reported on. Each account names its own in accounts[].day.
     day: date
     generated_at: datetime
     accounts: list[AccountBrief]
@@ -126,7 +150,7 @@ def conversion_lines(report: Report, goal: AccountGoal | None) -> tuple[str, lis
 async def brief_account(
     provider: AdProvider, account: Account, day: date, thresholds: Thresholds, timezone: str
 ) -> AccountBrief:
-    base = {"account_id": account.id, "name": account.name, "currency": account.currency}
+    base = {"account_id": account.id, "name": account.name, "currency": account.currency, "day": day}
     try:
         measure, required = await provider.goal_defaults(account.id)
         goal = await provider.get_goal(account.id)
@@ -189,17 +213,19 @@ def todo_list(accounts: list[AccountBrief], not_connected: list[str]) -> list[st
 async def build_daily_brief(
     provider: AdProvider,
     accounts: list[Account],
-    day: date,
+    day: date | None,
     thresholds: Thresholds,
     timezone: str = "UTC",
     not_connected: list[str] | None = None,
     now: datetime | None = None,
 ) -> DailyBrief:
     # One account at a time: platforms rate-limit, and the brief is not latency-critical.
-    briefs = [await brief_account(provider, a, day, thresholds, timezone) for a in accounts]
+    briefs = [await brief_account(provider, a, day or account_yesterday(a, now), thresholds, timezone)
+              for a in accounts]
     missing = list(not_connected or [])
     return DailyBrief(
-        day=day,
+        day=max((b.day for b in briefs if b.day), default=day or account_yesterday(Account(
+            id="", provider=Provider.MOCK, name="", currency="USD"), now)),
         generated_at=now or datetime.now(UTC),
         accounts=briefs,
         not_connected=missing,

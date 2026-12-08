@@ -100,6 +100,9 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _default_locations(self) -> "Settings":
+        # "mock-us" is the single-platform sample default; across several platforms there is no default account.
+        if self.multi_provider and "default_account_id" not in self.model_fields_set:
+            self.default_account_id = None
         base = paths.base_dir()
         if not self.database_url:
             self.database_url = f"sqlite:///{(base / 'openads.db').as_posix()}"
