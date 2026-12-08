@@ -29,6 +29,8 @@ READ_TOOLS = sorted([
     "get_targeting_performance", "get_placement_performance", "refresh_reports",
     # Book sales: import KDP downloads from the configured folder, dashboard, profit per book.
     "import_sales_reports", "get_royalty_dashboard", "get_book_profit",
+    # Plugin release: the one-call daily brief.
+    "get_daily_brief",
 ])
 
 
@@ -211,7 +213,7 @@ def test_only_providers_import_platform_adapters():
     import openads
 
     root = pathlib.Path(openads.__file__).parent
-    adapter_import = re.compile(r"^\s*(from|import)\s+openads\.providers\.(?!(?:base|registry|mock)\b)\w+", re.M)
+    adapter_import = re.compile(r"^\s*(from|import)\s+openads\.providers\.(?!(?:base|registry|mock|multi)\b)\w+", re.M)
     offenders = [
         path.relative_to(root).as_posix()
         for path in root.rglob("*.py")

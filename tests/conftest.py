@@ -10,6 +10,13 @@ from openads.config import Settings
 from openads.data.db import init_db, make_engine, make_session_factory
 
 
+@pytest.fixture(autouse=True)
+def _isolated_install(monkeypatch):
+    """No test sees the developer's installed-mode folder or platform selection."""
+    for key in ("OPENADS_HOME", "ADS_PROVIDERS", "ALLOWED_ACCOUNTS", "SALES_ENABLED"):
+        monkeypatch.delenv(key, raising=False)
+
+
 @pytest.fixture
 def settings(tmp_path) -> Settings:
     # _env_file=None tells pydantic-settings to ignore .env for this instance.

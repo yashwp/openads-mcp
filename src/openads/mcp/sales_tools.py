@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from fastmcp import FastMCP
 
 from openads.analytics.royalties import BookProfitReport, RoyaltyDashboard, build_book_profit, build_royalty_dashboard
-from openads.core.errors import InvalidRequestError, NotFoundError
+from openads.core.errors import InvalidRequestError, NotFoundError, OpenAdsError
 from openads.core.models import Account, SalesImportResult
 from openads.data.repositories.sales import SalesRepository
 from openads.data.sales_import import find_sales_files, import_sales_files
@@ -25,15 +25,7 @@ def register_sales_tools(mcp: FastMCP, deps) -> None:
         return await asyncio.to_thread(fn, *args)
 
     def dashboard(start: date | None, end: date | None) -> RoyaltyDashboard:
-        with deps.session_factory() as session:
-            repo = SalesRepository(session)
-            through = repo.latest_day()
-            last = end or through or deps.today()
-            first = start or last.replace(day=1)
-            if first > last:
-                raise InvalidRequestError("start_date must be on or before end_date.")
-            return build_royalty_dashboard(first, last, repo.royalties(first, last), repo.orders(first, last),
-                                           repo.pages_read(first, last), through, repo.last_import())
+        return royalty_dashboard(deps.session_factory, start, end, deps.today())
 
     @mcp.tool
     async def import_sales_reports(reimport: bool = False) -> list[SalesImportResult]:
@@ -93,6 +85,38 @@ def register_sales_tools(mcp: FastMCP, deps) -> None:
             return build_book_profit(account, first, last, await run(royalties), ads)
 
         return await _call(work())
+
+
+def royalty_dashboard(session_factory, start: date | None, end: date | None, today: date) -> RoyaltyDashboard:
+    """Dashboard for [start, end]. Defaults: end = latest imported day, start = the 1st of its month."""
+    with session_factory() as session:
+        repo = SalesRepository(session)
+        through = repo.latest_day()
+        last = end or through or today
+        first = start or last.replace(day=1)
+        if first > last:
+            raise InvalidRequestError("start_date must be on or before end_date.")
+        return build_royalty_dashboard(first, last, repo.royalties(first, last), repo.orders(first, last),
+                                       repo.pages_read(first, last), through, repo.last_import())
+
+
+def latest_sales_day(session_factory) -> date | None:
+    with session_factory() as session:
+        return SalesRepository(session).latest_day()
+
+
+def import_new_sales_files(session_factory, folder) -> list[SalesImportResult]:
+    """Import new KDP downloads from the folder. A missing folder or no files is not an error here."""
+    try:
+        files = find_sales_files(folder)
+    except InvalidRequestError:
+        return []
+    if not files:
+        return []
+    try:
+        return [r for r in import_sales_files(session_factory, files) if not r.skipped]
+    except OpenAdsError:
+        return []  # a damaged download must not break the brief; import_sales_reports shows the error
 
 
 def _find_account(accounts: list[Account], wanted: str) -> Account:

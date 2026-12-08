@@ -35,6 +35,10 @@ class AdProvider(ABC):
     #: Which platform this adapter serves. Set by each subclass.
     name: Provider
 
+    async def provider_name(self, account_id: str) -> Provider:
+        """Platform that owns an account. One-platform adapters always answer `name`."""
+        return self.name
+
     # Read ----------------------------------------------------------------
 
     @abstractmethod
@@ -134,3 +138,25 @@ class AdProvider(ABC):
     @abstractmethod
     async def update_campaign_budget(self, account_id: str, campaign_id: str, daily_budget: Money) -> Campaign:
         """Set a campaign's daily budget. Returns the updated campaign."""
+
+
+class ProviderLogin(ABC):
+    """In-chat login for one platform: open a consent page, paste back where it landed.
+
+    The adapter's app credentials (client id and secret) come from settings. The
+    login produces the per-user token, which the caller saves to OPENADS_HOME/.env.
+    """
+
+    provider: Provider
+
+    @abstractmethod
+    def start(self) -> str:
+        """Begin a login. Returns the consent page URL for the user to open."""
+
+    @abstractmethod
+    async def finish(self, redirected_url: str) -> dict[str, str]:
+        """Complete the login from the URL the browser landed on.
+
+        Returns settings to save, such as {"AMAZON_ADS_REFRESH_TOKEN": "..."}.
+        Raises OpenAdsError when the URL is not from the login just started.
+        """

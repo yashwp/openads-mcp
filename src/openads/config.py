@@ -9,9 +9,10 @@ from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from openads import paths
 from openads.core.models import Provider
 
 
@@ -23,27 +24,39 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    database_url: str = "sqlite:///./openads.db"
+    #: Empty means a SQLite file in OPENADS_HOME (installed) or the current folder (developer).
+    database_url: str = ""
 
     #: Apply database migrations at startup. Turn off where migrations are a deploy step.
     auto_migrate: bool = True
 
-    #: Which ad platform adapter to load. ADS_PROVIDER=mock|amazon.
+    #: Single-platform mode (developer default). Ignored when ADS_PROVIDERS is set.
     ads_provider: Provider = Provider.MOCK
 
-    #: Account used when a tool call does not name one.
-    default_account_id: str = "mock-us"
+    #: Several platforms at once: "auto" (every platform with credentials) or a list
+    #: such as "amazon,google". Account ids then carry the platform: "amazon:US".
+    ads_providers: str | None = None
+
+    #: Only these accounts are visible, comma-separated ids, aliases or names
+    #: (for example "amazon:US,google:123-456-7890"). Empty: every account the logins can see.
+    allowed_accounts: str | None = None
+
+    #: Account used when a tool call does not name one. Empty: the only account, if there is one.
+    default_account_id: str | None = "mock-us"
 
     #: ACOS the analytics aim for, as a fraction. 0.40 means 40%. Set it near
     #: your breakeven ACOS: royalty per sale divided by list price.
     target_acos: Decimal = Field(default=Decimal("0.40"), gt=0, le=5)
 
-    #: Where report files are written.
-    reports_dir: Path = Path("reports")
+    #: Where report files are written. Empty: a "reports" folder next to the database.
+    reports_dir: Path | None = None
 
     #: Folder the sales import reads publisher report downloads from (KDP_*.xlsx).
     #: The MCP tool reads only from here, never from a path Claude passes in.
     sales_import_dir: Path = Path.home() / "Downloads"
+
+    #: Book sales tools (KDP import, royalties, profit per book). Turn off for non-publishers.
+    sales_enabled: bool = True
 
     #: Timezone for timestamps shown in reports. Data is stored in UTC.
     report_timezone: str = "Asia/Kolkata"
@@ -69,6 +82,47 @@ class Settings(BaseSettings):
     #: Minutes a reviewed plan stays executable.
     plan_ttl_minutes: int = Field(default=15, ge=1, le=1440)
 
+    @field_validator("ads_providers", "allowed_accounts", "default_account_id")
+    @classmethod
+    def _blank_is_none(cls, v: str | None) -> str | None:
+        return v.strip() if v and v.strip() else None
+
+    @field_validator("ads_providers")
+    @classmethod
+    def _known_providers(cls, v: str | None) -> str | None:
+        if v is None or v.lower() == "auto":
+            return v and v.lower()
+        names = [n.strip().lower() for n in v.split(",") if n.strip()]
+        known = {p.value for p in Provider}
+        if bad := [n for n in names if n not in known]:
+            raise ValueError(f"unknown platform(s) {bad}; use 'auto' or a list from {sorted(known)}")
+        return ",".join(dict.fromkeys(names))
+
+    @model_validator(mode="after")
+    def _default_locations(self) -> "Settings":
+        base = paths.base_dir()
+        if not self.database_url:
+            self.database_url = f"sqlite:///{(base / 'openads.db').as_posix()}"
+        if self.reports_dir is None:
+            self.reports_dir = base / "reports"
+        return self
+
+    @property
+    def multi_provider(self) -> bool:
+        """True when ADS_PROVIDERS is set: several platforms, platform-prefixed account ids."""
+        return self.ads_providers is not None
+
+    @property
+    def provider_list(self) -> list[Provider] | None:
+        """The platforms named in ADS_PROVIDERS, or None for "auto"."""
+        if self.ads_providers in (None, "auto"):
+            return None
+        return [Provider(n) for n in self.ads_providers.split(",")]
+
+    @property
+    def allowed_account_list(self) -> list[str]:
+        return [a.strip() for a in (self.allowed_accounts or "").split(",") if a.strip()]
+
     @field_validator("report_timezone")
     @classmethod
     def _known_timezone(cls, v: str) -> str:
@@ -81,5 +135,5 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    """Build settings once per process and reuse them."""
-    return Settings()
+    """Build settings once per process and reuse them, from OPENADS_HOME/.env or ./.env."""
+    return Settings(_env_file=paths.env_file())

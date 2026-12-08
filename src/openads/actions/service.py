@@ -52,6 +52,8 @@ class ActionService:
         self.g = guardrails
         self.execution_enabled = execution_enabled
         self.now = now
+        #: Platform of the account being planned or executed; stamped on plan and audit rows.
+        self._platform = provider.name.value
 
     # Helpers ---------------------------------------------------------------
 
@@ -75,7 +77,7 @@ class ActionService:
         return AuditLogRow(
             created_at=self.now(),
             plan_id=plan_id,
-            provider=self.provider.name.value,
+            provider=self._platform,
             account_id=account_id,
             mode=mode.value,
             action_type=p.action.type,
@@ -107,6 +109,7 @@ class ActionService:
             raise InvalidRequestError(f"At most {MAX_ACTIONS_PER_PLAN} actions per plan.")
 
         state = await self._state(account_id, actions)
+        self._platform = (await self.provider.provider_name(account_id)).value
         applied_today = self._applied_today(account_id)
         planned = build_plan(actions, state, self.g, applied_today)
         executable = all(p.allowed for p in planned)
@@ -120,7 +123,7 @@ class ActionService:
         with self.session_factory() as session:
             ActionPlanRepository(session).add(ActionPlanRow(
                 id=plan_id,
-                provider=self.provider.name.value,
+                provider=self._platform,
                 account_id=account_id,
                 mode=mode.value,
                 status="pending" if executable else "blocked",
@@ -171,8 +174,9 @@ class ActionService:
             # so response timing reveals nothing about the right token.
             if row.token_hash is None or not hmac.compare_digest(row.token_hash, _hash(confirmation_token)):
                 raise InvalidRequestError("Confirmation token does not match this plan.")
-            if row.provider != self.provider.name.value:
+            if row.provider != (await self.provider.provider_name(row.account_id)).value:
                 raise InvalidRequestError("Plan was made for a different ad platform.")
+            self._platform = row.provider
             if as_utc(row.expires_at) <= self.now():
                 if row.status == "pending":
                     repo.set_status(plan_id, "expired")

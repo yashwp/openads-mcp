@@ -9,6 +9,7 @@ Rules (from the project's security policy):
 from pydantic import Field, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from openads import paths
 from openads.core.errors import ConfigurationError
 from openads.providers.amazon.endpoints import Region
 
@@ -60,12 +61,33 @@ class AmazonSettings(AmazonCredentials):
         return v
 
 
+class _Presence(BaseSettings):
+    """Reads the two app settings without validating them, to tell "not set up" from "set up wrong"."""
+
+    model_config = SettingsConfigDict(env_prefix=ENV_PREFIX, extra="ignore")
+
+    client_id: str | None = None
+    client_secret: str | None = None
+    refresh_token: str | None = None
+
+
+def presence() -> _Presence:
+    return _Presence(_env_file=paths.env_file())
+
+
+def is_configured() -> bool:
+    """True when an Amazon client id or secret is set at all (valid or not)."""
+    p = presence()
+    return bool(p.client_id or p.client_secret)
+
+
 def load[S: AmazonCredentials](cls: type[S], **overrides) -> S:
     """Build settings or raise ConfigurationError naming every bad variable.
 
     `raise ... from None` drops the pydantic error from the traceback on
     purpose: its text includes the rejected input, which may be a secret.
     """
+    overrides.setdefault("_env_file", paths.env_file())
     try:
         return cls(**overrides)
     except ValidationError as exc:

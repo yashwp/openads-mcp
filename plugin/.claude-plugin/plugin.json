@@ -1,0 +1,67 @@
+{
+  "name": "openads",
+  "version": "0.2.0",
+  "description": "Ask Claude \"what should I do in my ads today?\". Reads your ad accounts on your computer: daily brief, wasted spend, bid and budget suggestions, KDP royalties. Amazon Ads now; Google and Meta next.",
+  "author": { "name": "yashwp" },
+  "homepage": "https://github.com/yashwp/openads-mcp",
+  "repository": "https://github.com/yashwp/openads-mcp",
+  "license": "MIT",
+  "keywords": ["ads", "amazon-ads", "kdp", "marketing", "mcp"],
+  "userConfig": {
+    "amazon_client_id": {
+      "type": "string",
+      "title": "Amazon Ads client ID",
+      "description": "From your Login with Amazon security profile (starts with amzn1.application-oa2-client.). Leave empty if you do not use Amazon Ads.",
+      "required": false
+    },
+    "amazon_client_secret": {
+      "type": "string",
+      "title": "Amazon Ads client secret",
+      "description": "From the same security profile. Stored in your system keychain, never in a file.",
+      "required": false,
+      "sensitive": true
+    },
+    "amazon_redirect_uri": {
+      "type": "string",
+      "title": "Amazon return URL",
+      "description": "An https address listed under Allowed Return URLs in the security profile, for example https://www.amazon.com.",
+      "required": false
+    },
+    "amazon_region": {
+      "type": "string",
+      "title": "Amazon login region",
+      "description": "na (US, CA, MX, BR), eu (UK, DE, FR, ...) or fe (JP, AU, SG). Profiles in every region are read either way.",
+      "required": false,
+      "default": "na"
+    },
+    "allowed_accounts": {
+      "type": "string",
+      "title": "Only show these accounts (optional)",
+      "description": "Comma-separated account ids, country codes or names, for example amazon:US. Empty shows every account the login can see.",
+      "required": false
+    },
+    "sales_import_dir": {
+      "type": "directory",
+      "title": "KDP downloads folder (optional)",
+      "description": "Folder where you save KDP report downloads (KDP_*.xlsx). Usually Downloads.",
+      "required": false
+    }
+  },
+  "mcpServers": {
+    "openads": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/yashwp/openads-mcp@v0.2.0", "openads"],
+      "env": {
+        "OPENADS_HOME": "~/.openads",
+        "ADS_PROVIDERS": "auto",
+        "DEFAULT_ACCOUNT_ID": "",
+        "AMAZON_ADS_CLIENT_ID": "${user_config.amazon_client_id}",
+        "AMAZON_ADS_CLIENT_SECRET": "${user_config.amazon_client_secret}",
+        "AMAZON_ADS_REDIRECT_URI": "${user_config.amazon_redirect_uri}",
+        "AMAZON_ADS_REGION": "${user_config.amazon_region}",
+        "ALLOWED_ACCOUNTS": "${user_config.allowed_accounts}",
+        "SALES_IMPORT_DIR": "${user_config.sales_import_dir}"
+      }
+    }
+  }
+}

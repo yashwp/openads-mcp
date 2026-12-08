@@ -5,34 +5,36 @@ Amazon Ads first. Google Ads and Meta Ads next. No platform-specific logic in th
 
 ## Status
 
-Milestone 6.5: live Amazon reads. Accounts in every marketplace, campaigns with delivery
-status, bidding strategy and top-of-search adjustment, keywords, auto-targeting groups and
-product targets with bids, and daily performance per campaign, target, search term and
-placement, cached in the database. Book sales: KDP royalties, orders and Kindle Unlimited
-pages imported from KDP report downloads, with profit per book (royalty minus ad spend).
-Actions (Milestone 6) run on mock data; Amazon writes are not enabled yet.
+Version 0.2. Amazon Ads (Sponsored Products) is live for reads: accounts in every marketplace,
+campaigns, keywords, targets, and daily performance per campaign, target, search term and
+placement. Book sales: KDP royalties, orders and Kindle Unlimited pages from KDP report
+downloads, with profit per book. One call answers "what should I do today?" across every
+connected account. Several platforms can run side by side; Google Ads and Meta Ads adapters
+are next. Changes to ad accounts are planned and dry-run only (Amazon writes are not enabled).
 
 | Tool | What it does |
 |---|---|
-| `get_campaigns` | List campaigns for an account |
-| `get_campaign` | One campaign by id |
-| `get_keywords` | Keywords with match type, state and bid |
-| `get_search_terms` | Shopper queries with CTR, CPC, ACOS, ROAS over a date range |
-| `sync_campaigns` | Snapshot today's campaigns into the database. Idempotent per UTC day |
-| `find_wasted_spend` | Search terms with enough clicks and no orders |
-| `suggest_negative_keywords` | Wasted terms to block as negative exact, per campaign |
-| `find_keyword_harvest` | Converting terms at or under target ACOS to add as exact keywords |
-| `suggest_bid_changes` | Bids steered toward target ACOS, at most 30% per step |
-| `suggest_budget_changes` | Profitable, budget-capped campaigns, at most 2x |
-| `generate_report` | Daily, weekly or executive report, saved as Markdown |
+| `get_daily_brief` | **The daily answer.** Every account: yesterday vs the day before, delivery alerts, wasted spend, negatives, keywords to add, bid and budget changes, plus KDP royalties. Returns a ready to-do list |
+| `today` (prompt) | Asks for the brief in a fixed, readable shape. `/openads:today` in the plugin |
+| `connect_ad_platform`, `finish_connecting` | Log in to a platform from the chat. Multi-platform mode only |
 | `get_accounts` | Every account (one per marketplace) with currency |
-| `get_targets` | Auto groups (close, loose, substitutes, complements), product and category targets, with bids |
+| `get_campaigns`, `get_campaign` | Campaigns for an account |
+| `get_keywords` | Keywords with match type, state and bid |
+| `get_targets` | Auto groups, product and category targets, with bids |
+| `get_search_terms` | Shopper queries with CTR, CPC, ACOS, ROAS over a date range |
 | `get_campaign_performance` | Per campaign over a range, including Kindle pages read from ads |
 | `get_daily_performance` | Per campaign per day |
 | `compare_days` | Each campaign on a day against the day before, biggest movement first |
 | `get_targeting_performance` | Per keyword and target: bid, impressions, clicks, spend, orders, sales, ACOS |
 | `get_placement_performance` | Top of search, rest of search, product pages per campaign |
 | `refresh_reports` | Re-pull cached performance (sales keep arriving for 14 days) |
+| `find_wasted_spend` | Search terms with enough clicks and no orders |
+| `suggest_negative_keywords` | Wasted terms to block as negative exact, per campaign |
+| `find_keyword_harvest` | Converting terms at or under target ACOS to add as exact keywords |
+| `suggest_bid_changes` | Bids steered toward target ACOS, at most 30% per step |
+| `suggest_budget_changes` | Profitable, budget-capped campaigns, at most 2x |
+| `generate_report` | Daily, weekly or executive report, saved as Markdown |
+| `sync_campaigns` | Snapshot today's campaigns into the database. Idempotent per UTC day |
 | `import_sales_reports` | Import every `KDP_*.xlsx` from `SALES_IMPORT_DIR`. Re-imports replace their dates |
 | `get_royalty_dashboard` | Royalties per currency, orders, last day's orders, KENP pages, per book and marketplace |
 | `get_book_profit` | Per book in one marketplace: KDP royalty minus ad spend, with ad sales and orders |
@@ -41,74 +43,127 @@ Actions (Milestone 6) run on mock data; Amazon writes are not enabled yet.
 | `get_audit_log` | Every dry run and applied, rejected, failed or skipped change |
 | `execute_plan` | Apply a plan with its one-time token. **Registered only when `EXECUTION_ENABLED=true`** |
 
-## Quick start
+## Install for daily use (Mac or Windows)
 
-Runs on your own computer. Your ad data and credentials stay on it: the server talks only to
-Claude on the same machine and to the Amazon Ads API.
+Runs on the user's own computer. Ad data and logins stay on it, in one folder (`~/.openads`).
+The server talks only to Claude on that machine and to the ad platforms' APIs. No server of
+ours is involved.
 
-### 1. Install
+### What you need first
 
-Needs [git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/)
-(uv installs the right Python by itself).
+| Need | How |
+|---|---|
+| uv (runs the server, installs Python by itself) | See below |
+| Claude | Claude Code, or Claude Desktop |
+| API access for each ad platform | Amazon: see [Amazon API access](#amazon-api-access). Google Ads and Meta Ads: planned |
 
-```bash
-git clone https://github.com/yashwp/openads-mcp.git
-cd openads-mcp
-uv sync
-cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
-```
-
-Out of the box it runs on built-in sample data (`ADS_PROVIDER=mock`) with a local SQLite
-file, so you can try every tool before connecting a real account.
-
-### 2. Connect it to Claude
-
-Use the full path of the `openads-mcp` folder you cloned. `--directory` makes the server
-read `.env` and keep its database in that folder.
-
-**Claude Code:**
+Install uv on a Mac (Terminal):
 
 ```bash
-claude mcp add openads -- uv --directory /full/path/to/openads-mcp run openads
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-**Claude Desktop:** Settings > Developer > Edit Config, then add to `claude_desktop_config.json`
-and restart Claude Desktop:
+On Windows (PowerShell):
 
-```json
-{
-  "mcpServers": {
-    "openads": {
-      "command": "uv",
-      "args": ["--directory", "/full/path/to/openads-mcp", "run", "openads"]
-    }
-  }
-}
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-On Windows double every backslash in the JSON path: `C:\\Users\\you\\openads-mcp`. If Claude cannot find `uv`, put
-its full path in `command` (`where uv` on Windows, `which uv` on macOS and Linux).
+On a Mac the first run may ask to install the Command Line Tools (for `git`). Accept it.
 
-Try it: ask Claude "list my campaigns" or "find wasted spend for the last 30 days".
+### Option 1: Claude Code plugin
 
-### 3. Connect your Amazon Ads account
+In Claude Code (terminal, or the Code tab of Claude Desktop):
 
-Amazon gives API access per developer, so each user needs their own approval (free, takes
-days to weeks):
+```
+/plugin marketplace add yashwp/openads-mcp
+/plugin install openads@openads
+```
 
-1. Create a [Login with Amazon](https://developer.amazon.com/loginwithamazon/console/site/lwa/overview.html)
-   security profile. Note its client ID and client secret.
-2. Apply for Amazon Ads API access with that profile, following
-   [Amazon's onboarding guide](https://advertising.amazon.com/API/docs/en-us/guides/onboarding/overview).
-   Use the same Amazon account that owns your ad accounts.
-3. When approved, follow [Amazon setup](#amazon-setup-once-api-access-is-approved) below.
+Claude asks for the plugin settings. Fill in only the platforms you use and leave the rest
+empty. The client secret goes to the system keychain. Then, in a chat:
 
-Never paste the client secret or refresh token into a chat with Claude or anyone else.
+1. "Connect my Amazon ads." Claude gives a link. Approve, then paste back the address the
+   browser ends on (a blank or error page is expected). The login is saved in `~/.openads/.env`.
+2. `/openads:today`, or just ask "What should I do in my ads today?".
 
-### 4. Book sales (KDP authors, optional)
+### Option 2: Claude Desktop chat (set up once, then no terminal)
 
-Download any report from KDP Reports into your Downloads folder, then ask Claude to
-"import my KDP reports". See [Book sales](#book-sales-kdp).
+For people who use the normal Claude Desktop chat. Someone technical does steps 1 to 4 once.
+
+1. Install uv (above). Find `uvx`: `which uvx` on Mac (usually `/Users/NAME/.local/bin/uvx`),
+   `where uvx` on Windows.
+2. Create the settings file. Mac:
+
+   ```bash
+   mkdir -p ~/.openads && touch ~/.openads/.env && chmod 600 ~/.openads/.env && open -e ~/.openads/.env
+   ```
+
+   Put in it only the platforms this person uses:
+
+   ```bash
+   ADS_PROVIDERS=auto
+   DEFAULT_ACCOUNT_ID=
+   # Amazon Ads, from the Login with Amazon security profile
+   AMAZON_ADS_CLIENT_ID=amzn1.application-oa2-client.xxxxxxxx
+   AMAZON_ADS_CLIENT_SECRET=
+   AMAZON_ADS_REDIRECT_URI=https://www.amazon.com
+   AMAZON_ADS_REGION=na
+   # Optional: show only these accounts
+   # ALLOWED_ACCOUNTS=amazon:US
+   # Not a book publisher? Hide the KDP tools.
+   # SALES_ENABLED=false
+   ```
+
+3. Claude Desktop > Settings > Developer > Edit Config. Add this, with the full `uvx` path from step 1:
+
+   ```json
+   {
+     "mcpServers": {
+       "openads": {
+         "command": "/Users/NAME/.local/bin/uvx",
+         "args": ["--from", "git+https://github.com/yashwp/openads-mcp@v0.2.0", "openads"],
+         "env": { "OPENADS_HOME": "~/.openads" }
+       }
+     }
+   }
+   ```
+
+   On Windows use the `uvx.exe` path with doubled backslashes, for example
+   `C:\\Users\\NAME\\.local\\bin\\uvx.exe`.
+4. Quit and reopen Claude Desktop. In a chat: "Connect my Amazon ads", approve, paste back the address.
+
+After that the person only asks Claude: "What should I do in my ads today?"
+
+### Setting it up on someone else's laptop
+
+Each computer has its own `~/.openads`. Nothing is shared between machines, so what one
+person sees depends only on the logins made on their computer.
+
+| To keep them to their own accounts | Why |
+|---|---|
+| Connect with **their** company's ad login, not yours | A platform login shows every account it can reach. Yours would show your other businesses too |
+| Use their company's own API app (client ID and secret) where possible | Then nothing of yours is on their machine at all |
+| Set `ALLOWED_ACCOUNTS` | A second lock: other accounts are hidden and answer "not found" |
+
+Whoever uses the laptop can read `~/.openads/.env`. It is their file. Put only their
+company's credentials there.
+
+### Where things are kept
+
+| What | Where |
+|---|---|
+| Settings and platform logins | `~/.openads/.env` (owner-only on Mac). The plugin keeps the client secret in the keychain instead |
+| Cached reports, sales, audit log | `~/.openads/openads.db` (SQLite) |
+| Saved Markdown reports | `~/.openads/reports/` |
+
+To remove everything: uninstall the plugin (or delete the `openads` block from the Desktop
+config) and delete `~/.openads`.
+
+### Book sales (KDP authors, optional)
+
+Download any report from KDP Reports into your Downloads folder. The daily brief imports new
+downloads by itself. See [Book sales](#book-sales-kdp).
 
 ### Limits today
 
@@ -116,17 +171,46 @@ Download any report from KDP Reports into your Downloads folder, then ask Claude
 |---|---|
 | Amazon reads (campaigns, keywords, targets, performance, search terms, placements) | Live |
 | Amazon changes (bids, budgets, pause, negatives) | Not enabled. Plans and dry runs work; applying them works on sample data only |
-| Platforms | Amazon Sponsored Products only. Google and Meta not built |
-| KDP sales | Manual download, then import. KDP has no API |
+| Google Ads, Meta Ads | Planned. The server already runs several platforms side by side; each needs its adapter |
+| KDP sales | Manual download; the brief imports it. KDP has no API |
+| Claude on the web and mobile | Not supported: they cannot start a program on your computer |
 
 ### Update
 
+Plugin: `/plugin marketplace update openads`, then update the plugin when a new version is listed.
+Desktop config: change `@v0.2.0` to the new version and restart Claude Desktop.
+Database changes apply on next start.
+
+### Amazon API access
+
+Amazon gives API access per developer app (free, takes days to weeks):
+
+1. Create a [Login with Amazon](https://developer.amazon.com/loginwithamazon/console/site/lwa/overview.html)
+   security profile. Note its client ID and client secret.
+2. Under Allowed Return URLs add an https address, for example `https://www.amazon.com`.
+3. Apply for Amazon Ads API access with that profile, following
+   [Amazon's onboarding guide](https://advertising.amazon.com/API/docs/en-us/guides/onboarding/overview).
+
+Never paste the client secret into a chat. Pasting the address after a login is fine: its
+one-time code expires in 5 minutes and is useless without the secret.
+
+## For development
+
 ```bash
-git pull
+git clone https://github.com/yashwp/openads-mcp.git
+cd openads-mcp
 uv sync
+cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
+uv run pytest
 ```
 
-Database changes apply on next start.
+Without `OPENADS_HOME` the server reads `./.env` and keeps its database in the current folder.
+It runs on built-in sample data (`ADS_PROVIDER=mock`), so every tool works before any real
+account is connected. To use a local checkout from Claude Code:
+
+```bash
+claude mcp add openads -- uv --directory /full/path/to/openads-mcp run openads
+```
 
 ## Actions and guardrails
 
@@ -152,16 +236,20 @@ It binds execution to the exact plan reviewed. Your approval comes from the sepa
 
 ## Configure
 
-Copy `.env.example` to `.env`.
+Developer mode: copy `.env.example` to `.env`. Installed mode: `~/.openads/.env`.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `ADS_PROVIDER` | `mock` | `mock` or `amazon` |
-| `DEFAULT_ACCOUNT_ID` | `mock-us` | Used when a tool call names no account |
+| `OPENADS_HOME` | unset | Installed mode: settings from `OPENADS_HOME/.env`, database and reports in that folder. `~` works |
+| `ADS_PROVIDERS` | unset | `auto` (every platform with credentials) or a list like `amazon,mock`. Account ids become `amazon:US` |
+| `ADS_PROVIDER` | `mock` | Single-platform mode, used when `ADS_PROVIDERS` is unset: `mock` or `amazon` |
+| `ALLOWED_ACCOUNTS` | empty | Comma-separated ids, aliases or names. Every other account is hidden |
+| `DEFAULT_ACCOUNT_ID` | `mock-us` | Used when a tool call names no account. Empty: the only account, if there is one |
+| `SALES_ENABLED` | `true` | KDP tools. `false` for advertisers who are not book publishers |
 | `DATABASE_URL` | SQLite file | See below |
 | `AUTO_MIGRATE` | `true` | Apply migrations at startup |
 | `TARGET_ACOS` | `0.40` | ACOS the analytics aim for. Set near breakeven: royalty / list price |
-| `REPORTS_DIR` | `reports` | Where report files go |
+| `REPORTS_DIR` | `reports` next to the database | Where report files go |
 | `REPORT_TIMEZONE` | `Asia/Kolkata` | Timezone shown in reports |
 | `AMAZON_ADS_*` | none | Required only for `ADS_PROVIDER=amazon` |
 
@@ -187,7 +275,9 @@ Tables are created on first start.
 
 All thresholds live in `src/openads/analytics/thresholds.py`.
 
-## Amazon setup (once API access is approved)
+## Amazon setup from a terminal (developer mode)
+
+In installed mode, connect from the chat instead ("Connect my Amazon ads"). From a checkout:
 
 1. In the Login with Amazon security profile, add an Allowed Return URL, for example `https://www.amazon.com`.
 2. Put `AMAZON_ADS_CLIENT_ID`, `AMAZON_ADS_CLIENT_SECRET`, `AMAZON_ADS_REDIRECT_URI` and `AMAZON_ADS_REGION` in `.env`.
@@ -302,10 +392,12 @@ src/openads/
     waste.py, negatives.py, harvesting.py, bids.py, budgets.py, summary.py
     service.py        fetch once from the provider, run everything
     reports.py        daily / weekly / executive, Markdown renderer
+    brief.py          daily brief across accounts: alerts, to-do list
     royalties.py      royalty dashboard, profit per book
   providers/
-    base.py           AdProvider interface every adapter implements
-    registry.py       ADS_PROVIDER -> adapter; sales report file -> parser
+    base.py           AdProvider interface every adapter implements; ProviderLogin
+    registry.py       ADS_PROVIDER(S) -> adapters, in-chat logins; sales report file -> parser
+    multi.py          several platforms behind one AdProvider; amazon:US ids; allowlist
     mock/             sample data, one module per domain
     amazon/           Amazon adapter. The only place Amazon code may live
       settings.py     validated credentials (SecretStr)
@@ -314,10 +406,18 @@ src/openads/
       mapping.py      Amazon JSON -> OpenAds models (pure)
       reports.py      report specs and the request, poll, cache cycle
       provider.py     AmazonProvider: region routing, reads
+      login.py        in-chat login (connect_ad_platform)
       cli.py          openads-amazon-auth login | check
       kdp.py          KDP Reports workbook parser
+  paths.py            OPENADS_HOME: where settings, logins and the database live
   xlsx.py             minimal .xlsx reader (standard library)
+plugin/               Claude Code plugin: manifest with install-time settings, /openads:today
+.claude-plugin/       marketplace listing for `/plugin marketplace add yashwp/openads-mcp`
 ```
+
+Adding a platform (Google, Meta): an `AdProvider` subclass in `providers/<name>/`, a factory, status
+check and optional `ProviderLogin` in `registry.py`, and its settings in `plugin.json`. Tools,
+analytics and the daily brief need no change.
 
 Adding a domain such as keywords: create `keywords.py` in each of the three
 packages and export its classes from each `__init__.py`. `tests/test_structure.py`
