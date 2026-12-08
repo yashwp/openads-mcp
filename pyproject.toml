@@ -1,6 +1,6 @@
 [project]
 name = "openads-mcp"
-version = "0.2.0"
+version = "0.3.0"
 description = "Provider-agnostic Advertising Intelligence MCP server. Amazon Ads first, Google and Meta next."
 readme = "README.md"
 license = "MIT"

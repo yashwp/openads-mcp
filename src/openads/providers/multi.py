@@ -23,9 +23,12 @@ from datetime import date
 
 from pydantic import BaseModel
 
-from openads.core.errors import InvalidRequestError, NotFoundError, ProviderNotAvailableError
+from openads.core.errors import InvalidRequestError, NotFoundError, OpenAdsError, ProviderNotAvailableError
 from openads.core.models import (
     Account,
+    AccountGoal,
+    ConversionOption,
+    Measure,
     AdvertisedProductPerformance,
     Campaign,
     CampaignMetrics,
@@ -84,6 +87,8 @@ class MultiProvider(AdProvider):
         self.pending = dict(pending or {})
         self._allowed = {a.strip().lower() for a in (allowed or []) if a.strip()}
         self._clock = clock
+        #: Platform -> why its accounts could not be listed on the last try (bad token, no access).
+        self.failures: dict[Provider, str] = {}
         self._accounts: list[tuple[Provider, Account]] | None = None
         self._loaded_at = 0.0
 
@@ -111,10 +116,21 @@ class MultiProvider(AdProvider):
         """(platform, public account) for every visible account, cached for a few minutes."""
         if self._accounts is None or self._clock() - self._loaded_at > ACCOUNTS_TTL_SECONDS:
             platforms = list(self.adapters)
-            lists = await asyncio.gather(*(self.adapters[p].get_accounts() for p in platforms))
-            found = [(p, self._public(p, a)) for p, accts in zip(platforms, lists) for a in accts]
+            # One platform failing (expired token, no API access) must not hide the others.
+            lists = await asyncio.gather(*(self.adapters[p].get_accounts() for p in platforms),
+                                         return_exceptions=True)
+            self.failures = {}
+            found = []
+            for p, result in zip(platforms, lists):
+                if isinstance(result, OpenAdsError):
+                    self.failures[p] = f"{p.value.title()}: {result}"
+                elif isinstance(result, BaseException):
+                    raise result
+                else:
+                    found += [(p, self._public(p, a)) for a in result]
             self._accounts = [(p, a) for p, a in found if self._visible(a)]
-            self._loaded_at = self._clock()
+            # Retry a failing platform on the next call instead of caching the failure.
+            self._loaded_at = float("-inf") if self.failures else self._clock()
         return self._accounts
 
     async def get_accounts(self) -> list[Account]:
@@ -151,9 +167,13 @@ class MultiProvider(AdProvider):
             raise InvalidRequestError(f"'{account_id}' matches several accounts: {names}. Use the full id.")
         raise NotFoundError(f"Unknown account '{account_id}'. Use get_accounts to list them.")
 
+    def problems(self) -> list[str]:
+        """Platforms set up but unusable right now: not logged in, or failing. For the daily brief."""
+        return [*self.pending.values(), *self.failures.values()]
+
     def _nothing_connected(self) -> str:
-        if self.pending:
-            return " ".join(self.pending.values())
+        if self.pending or self.failures:
+            return " ".join(self.problems())
         return "No ad platform is set up. Add credentials for one (see the README) and restart Claude."
 
     async def _route(self, account_id: str | None) -> tuple[AdProvider, str, str]:
@@ -164,6 +184,25 @@ class MultiProvider(AdProvider):
 
     async def provider_name(self, account_id: str) -> Provider:
         return (await self._resolve(account_id))[0]
+
+    # Goals -----------------------------------------------------------------
+
+    async def goal_defaults(self, account_id: str) -> tuple[Measure, bool]:
+        a, raw, _ = await self._route(account_id)
+        return await a.goal_defaults(raw)
+
+    async def get_conversion_options(self, account_id: str) -> list[ConversionOption]:
+        a, raw, _ = await self._route(account_id)
+        return await a.get_conversion_options(raw)
+
+    async def get_goal(self, account_id: str) -> AccountGoal | None:
+        a, raw, pub = await self._route(account_id)
+        return _tag(await a.get_goal(raw), pub)
+
+    async def set_goal(self, goal: AccountGoal) -> AccountGoal:
+        a, raw, pub = await self._route(goal.account_id)
+        stored = await a.set_goal(goal.model_copy(update={"account_id": raw, "provider": a.name}))
+        return _tag(stored, pub)
 
     # Delegation ------------------------------------------------------------
     # Each call: find the platform, call it with its own id, label results with the public id.

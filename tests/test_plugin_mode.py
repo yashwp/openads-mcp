@@ -165,7 +165,7 @@ def test_bad_amazon_app_settings_still_stop_startup(tmp_path, amazon_env, monkey
 def test_named_platform_must_be_set_up_and_built(tmp_path, no_env_file, session_factory):
     with pytest.raises(ConfigurationError, match="names amazon"):
         registry.create_providers(_settings(tmp_path, ads_providers="amazon"), session_factory)
-    with pytest.raises(ProviderNotAvailableError, match="Google Ads support is planned"):
+    with pytest.raises(ConfigurationError, match="names google"):
         registry.create_providers(_settings(tmp_path, ads_providers="google"), session_factory)
 
 
@@ -234,7 +234,7 @@ async def test_amazon_login_round_trip(amazon_env, monkeypatch):
         login = AmazonLogin(http)
         with pytest.raises(Exception, match="No Amazon login in progress"):
             await login.finish("https://example.com/cb?code=ANcode&state=x")
-        url = login.start()
+        url = await login.start()
         state = httpx.URL(url).params["state"]
         with pytest.raises(Exception, match="State mismatch"):
             await login.finish("https://example.com/cb?code=ANcode&state=forged")
@@ -251,7 +251,9 @@ async def test_connect_tool_saves_login_to_openads_home(tmp_path, no_env_file, m
     class FakeLogin:
         provider = Provider.AMAZON
 
-        def start(self) -> str:
+        after_approval = "Then paste the address."
+
+        async def start(self) -> str:
             return "https://login.example/consent"
 
         async def finish(self, redirected_url: str) -> dict[str, str]:
@@ -279,3 +281,17 @@ async def test_connect_tool_saves_login_to_openads_home(tmp_path, no_env_file, m
     assert "AMAZON_ADS_REFRESH_TOKEN=Atzr|from-chat" in saved
     if os.name == "posix":
         assert (home / ".env").stat().st_mode & 0o077 == 0
+
+
+async def test_one_platform_failing_does_not_hide_the_others():
+    from openads.core.errors import AuthenticationError
+
+    class Expired(MockProvider):
+        name = Provider.META
+
+        async def get_accounts(self):
+            raise AuthenticationError("token expired")
+
+    m = MultiProvider({Provider.MOCK: MockProvider(), Provider.META: Expired()})
+    assert {a.id for a in await m.get_accounts()} == {"mock:mock-us", "mock:mock-uk"}
+    assert m.problems() == ["Meta: token expired"]

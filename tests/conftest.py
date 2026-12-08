@@ -42,7 +42,9 @@ FAKE_AMAZON = {
 def no_env_file(tmp_path, monkeypatch):
     """Run from an empty directory so no real .env is read, and clear Amazon vars."""
     monkeypatch.chdir(tmp_path)
-    for key in [*FAKE_AMAZON, "AMAZON_ADS_REGION", "AMAZON_ADS_REDIRECT_URI"]:
+    for key in [*FAKE_AMAZON, "AMAZON_ADS_REGION", "AMAZON_ADS_REDIRECT_URI", "GOOGLE_ADS_CLIENT_ID",
+                "GOOGLE_ADS_CLIENT_SECRET", "GOOGLE_ADS_REFRESH_TOKEN", "GOOGLE_ADS_LOGIN_CUSTOMER_ID",
+                "META_ADS_ACCESS_TOKEN", "META_ADS_APP_SECRET"]:
         monkeypatch.delenv(key, raising=False)
 
 

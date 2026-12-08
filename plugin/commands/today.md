@@ -10,6 +10,7 @@ Give me my ads brief for today.
 4. If book sales are included: royalties and orders for the period, and the last day's orders.
 5. Say how fresh the data is. If an account's report is still building, say when to ask again.
 6. If a platform is not connected, offer to connect it with `connect_ad_platform`.
-7. Offer to prepare the suggested changes with `plan_actions`. Never call `execute_plan` unless I approve the exact plan in this conversation.
+7. If an account needs a goal, ask me what counts as a result there (show the options it lists), then save my answer with `set_account_goal`. Ask once; never guess.
+8. Offer to prepare the suggested changes with `plan_actions`. Never call `execute_plan` unless I approve the exact plan in this conversation.
 
 $ARGUMENTS

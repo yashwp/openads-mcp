@@ -24,6 +24,13 @@ class CampaignType(StrEnum):
     SPONSORED_DISPLAY = "sponsored_display"
     SEARCH = "search"
     SOCIAL = "social"
+    DISPLAY = "display"
+    VIDEO = "video"
+    SHOPPING = "shopping"
+    APP = "app"
+    PERFORMANCE_MAX = "performance_max"
+    DEMAND_GEN = "demand_gen"
+    OTHER = "other"
 
 
 class TargetingType(StrEnum):
@@ -37,6 +44,7 @@ class BiddingStrategy(StrEnum):
     DOWN_ONLY = "down_only"  # platform may lower bids when a sale looks unlikely
     UP_AND_DOWN = "up_and_down"  # platform may raise or lower bids
     FIXED = "fixed"  # bids used exactly as set
+    AUTOMATED = "automated"  # the platform sets every bid toward a goal (conversions, value, clicks)
 
 
 class Placement(StrEnum):
@@ -65,7 +73,8 @@ class Campaign(BaseModel):
     type: CampaignType
     state: CampaignState
     daily_budget: Money
-    start_date: date
+    #: None when the platform does not report it.
+    start_date: date | None = None
     end_date: date | None = None
     targeting_type: TargetingType | None = None
     bidding_strategy: BiddingStrategy | None = None

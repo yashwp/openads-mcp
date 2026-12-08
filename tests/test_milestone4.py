@@ -271,9 +271,9 @@ def test_legacy_create_all_database_is_adopted(tmp_path):
     init_db(engine)
     init_db(engine)  # idempotent
     with engine.connect() as conn:
-        assert conn.execute(text("select version_num from alembic_version")).scalar() == "0004"
+        assert conn.execute(text("select version_num from alembic_version")).scalar() == "0005"
         assert {"campaign_snapshots", "action_plans", "audit_log", "report_requests", "report_rows",
-                "sales_imports", "royalty_lines", "order_lines", "pages_read_lines"} <= set(inspect(conn).get_table_names())
+                "sales_imports", "royalty_lines", "order_lines", "pages_read_lines", "account_goals"} <= set(inspect(conn).get_table_names())
     engine.dispose()
 
 

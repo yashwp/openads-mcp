@@ -5,18 +5,26 @@ Amazon Ads first. Google Ads and Meta Ads next. No platform-specific logic in th
 
 ## Status
 
-Version 0.2. Amazon Ads (Sponsored Products) is live for reads: accounts in every marketplace,
-campaigns, keywords, targets, and daily performance per campaign, target, search term and
-placement. Book sales: KDP royalties, orders and Kindle Unlimited pages from KDP report
-downloads, with profit per book. One call answers "what should I do today?" across every
-connected account. Several platforms can run side by side; Google Ads and Meta Ads adapters
-are next. Changes to ad accounts are planned and dry-run only (Amazon writes are not enabled).
+Version 0.3. Reads from three platforms, side by side:
+
+| Platform | What is read | Results judged by |
+|---|---|---|
+| Amazon Ads (Sponsored Products) | Accounts in every marketplace, campaigns, keywords, targets, daily performance per campaign, target, search term and placement | Sales and ACOS |
+| Google Ads | Accounts (directly or through a manager), campaigns, keywords, negatives, search terms, daily performance | Cost per result (CPA) |
+| Meta Ads (Facebook, Instagram) | Ad accounts, campaigns, daily performance | Cost per result (CPA) |
+
+Book sales: KDP royalties, orders and Kindle Unlimited pages from KDP report downloads, with
+profit per book. One call answers "what should I do today?" across every connected account.
+What counts as a result (sign-ups, leads, installs) is asked once per account and kept.
+Nothing changes an ad account: plans and dry runs only, and Google and Meta are read-only.
 
 | Tool | What it does |
 |---|---|
 | `get_daily_brief` | **The daily answer.** Every account: yesterday vs the day before, delivery alerts, wasted spend, negatives, keywords to add, bid and budget changes, plus KDP royalties. Returns a ready to-do list |
 | `today` (prompt) | Asks for the brief in a fixed, readable shape. `/openads:today` in the plugin |
-| `connect_ad_platform`, `finish_connecting` | Log in to a platform from the chat. Multi-platform mode only |
+| `connect_ad_platform`, `finish_connecting` | Log in to Amazon or Google from the chat. Multi-platform mode only |
+| `list_conversion_options` | What an account can count as a result (conversion actions, leads, registrations), with recent counts |
+| `set_account_goal` | Save what counts as a result for an account, its name ("sign-ups") and an optional target cost per result |
 | `get_accounts` | Every account (one per marketplace) with currency |
 | `get_campaigns`, `get_campaign` | Campaigns for an account |
 | `get_keywords` | Keywords with match type, state and bid |
@@ -55,7 +63,7 @@ ours is involved.
 |---|---|
 | uv (runs the server, installs Python by itself) | See below |
 | Claude | Claude Code, or Claude Desktop |
-| API access for each ad platform | Amazon: see [Amazon API access](#amazon-api-access). Google Ads and Meta Ads: planned |
+| API access for each ad platform | [Amazon](#amazon-api-access), [Google Ads](#google-ads-access), [Meta Ads](#meta-ads-access) |
 
 Install uv on a Mac (Terminal):
 
@@ -83,8 +91,9 @@ In Claude Code (terminal, or the Code tab of Claude Desktop):
 Claude asks for the plugin settings. Fill in only the platforms you use and leave the rest
 empty. The client secret goes to the system keychain. Then, in a chat:
 
-1. "Connect my Amazon ads." Claude gives a link. Approve, then paste back the address the
-   browser ends on (a blank or error page is expected). The login is saved in `~/.openads/.env`.
+1. "Connect my Google ads" (or Amazon). Claude gives a link; approve it. Google comes back to
+   the computer by itself; Amazon needs the address the browser ends on pasted back. The login
+   is saved in `~/.openads/.env`. Meta needs no login step: its token is a plugin setting.
 2. `/openads:today`, or just ask "What should I do in my ads today?".
 
 ### Option 2: Claude Desktop chat (set up once, then no terminal)
@@ -104,6 +113,13 @@ For people who use the normal Claude Desktop chat. Someone technical does steps 
    ```bash
    ADS_PROVIDERS=auto
    DEFAULT_ACCOUNT_ID=
+   # Google Ads: OAuth client (Desktop app) from the Google Cloud project
+   GOOGLE_ADS_CLIENT_ID=xxxxxxxx.apps.googleusercontent.com
+   GOOGLE_ADS_CLIENT_SECRET=
+   # Only when access goes through a manager account:
+   # GOOGLE_ADS_LOGIN_CUSTOMER_ID=123-456-7890
+   # Meta Ads: system user token with ads_read
+   META_ADS_ACCESS_TOKEN=
    # Amazon Ads, from the Login with Amazon security profile
    AMAZON_ADS_CLIENT_ID=amzn1.application-oa2-client.xxxxxxxx
    AMAZON_ADS_CLIENT_SECRET=
@@ -122,7 +138,7 @@ For people who use the normal Claude Desktop chat. Someone technical does steps 
      "mcpServers": {
        "openads": {
          "command": "/Users/NAME/.local/bin/uvx",
-         "args": ["--from", "git+https://github.com/yashwp/openads-mcp@v0.2.0", "openads"],
+         "args": ["--from", "git+https://github.com/yashwp/openads-mcp@v0.3.0", "openads"],
          "env": { "OPENADS_HOME": "~/.openads" }
        }
      }
@@ -131,7 +147,9 @@ For people who use the normal Claude Desktop chat. Someone technical does steps 
 
    On Windows use the `uvx.exe` path with doubled backslashes, for example
    `C:\\Users\\NAME\\.local\\bin\\uvx.exe`.
-4. Quit and reopen Claude Desktop. In a chat: "Connect my Amazon ads", approve, paste back the address.
+4. Quit and reopen Claude Desktop. In a chat: "Connect my Google ads" (and/or Amazon) and approve.
+5. Ask "What should I do in my ads today?". The first brief asks what counts as a result in each
+   account (sign-ups, leads, installs...) and remembers the answer.
 
 After that the person only asks Claude: "What should I do in my ads today?"
 
@@ -171,15 +189,60 @@ downloads by itself. See [Book sales](#book-sales-kdp).
 |---|---|
 | Amazon reads (campaigns, keywords, targets, performance, search terms, placements) | Live |
 | Amazon changes (bids, budgets, pause, negatives) | Not enabled. Plans and dry runs work; applying them works on sample data only |
-| Google Ads, Meta Ads | Planned. The server already runs several platforms side by side; each needs its adapter |
+| Google Ads, Meta Ads | Live reads. No changes: those stay with whoever manages the account. Keyword and bid suggestions are Amazon and Google search only |
+| Google Performance Max search terms | Not read yet (they live in a separate view) |
 | KDP sales | Manual download; the brief imports it. KDP has no API |
 | Claude on the web and mobile | Not supported: they cannot start a program on your computer |
 
 ### Update
 
 Plugin: `/plugin marketplace update openads`, then update the plugin when a new version is listed.
-Desktop config: change `@v0.2.0` to the new version and restart Claude Desktop.
+Desktop config: change `@v0.3.0` to the new version and restart Claude Desktop.
 Database changes apply on next start.
+
+### Google Ads access
+
+Google retired developer tokens in September 2026: access now comes from the Google Cloud
+project that owns the OAuth client. Done once, by an admin of the advertiser's Google account:
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project and enable the
+   Google Ads API.
+2. OAuth consent screen: user type **Internal** if the company uses Google Workspace (no review,
+   and logins do not expire after 7 days). External apps left in "Testing" log out every 7 days.
+3. Credentials > Create OAuth client > **Desktop app**. Note the client ID and secret.
+4. Google Ads API page in the project > Upgrade access level > **Explorer** (self-serve, reads
+   production accounts, 2,880 requests a day: plenty for a daily brief). Basic or Standard only
+   for heavy use.
+5. Connect from the chat with a Google login that can see the company's Google Ads accounts.
+   Use a manager account ID setting only if access goes through a manager (MCC).
+
+### Meta Ads access
+
+Done once, by an admin of the company's Meta Business:
+
+1. [developers.facebook.com](https://developers.facebook.com/apps): create an app of type
+   Business, owned by the company's Business, and add the Marketing API.
+2. Business Settings > Users > System users: add one (role Employee), then Assign assets >
+   the ad account > View performance.
+3. Generate new token: pick the app, tick `ads_read`. Copy it into `META_ADS_ACCESS_TOKEN`
+   (plugin setting or `~/.openads/.env`). Without an expiry set, it does not expire.
+
+The token reaches only the ad accounts assigned to that system user, which makes it the
+cleanest way to keep a laptop to one company's accounts. No App Review is needed for a
+business's own ad accounts.
+
+### What counts as a result
+
+Book authors sell books: results are orders, judged by ACOS. Most other advertisers want
+sign-ups, leads or installs, judged by cost per result. On Google and Meta the first brief
+lists what each account records (Google conversion actions, Meta lead forms, registrations,
+custom conversions) and Claude asks which ones count. The answer, a name for it ("sign-ups")
+and an optional target cost per result are kept per account (`set_account_goal`).
+
+| Platform | Before anyone answers |
+|---|---|
+| Google | Counts the account's primary conversion actions |
+| Meta | Counts nothing: results show 0 until the question is answered |
 
 ### Amazon API access
 
@@ -251,7 +314,9 @@ Developer mode: copy `.env.example` to `.env`. Installed mode: `~/.openads/.env`
 | `TARGET_ACOS` | `0.40` | ACOS the analytics aim for. Set near breakeven: royalty / list price |
 | `REPORTS_DIR` | `reports` next to the database | Where report files go |
 | `REPORT_TIMEZONE` | `Asia/Kolkata` | Timezone shown in reports |
-| `AMAZON_ADS_*` | none | Required only for `ADS_PROVIDER=amazon` |
+| `AMAZON_ADS_*` | none | Amazon: client id, secret, return URL, region; refresh token from the login |
+| `GOOGLE_ADS_*` | none | Google: `CLIENT_ID`, `CLIENT_SECRET`, optional `LOGIN_CUSTOMER_ID`, `API_VERSION` (default `v26`); refresh token from the login |
+| `META_ADS_*` | none | Meta: `ACCESS_TOKEN` (system user), optional `APP_SECRET`, `API_VERSION` (default `v27.0`) |
 
 `DATABASE_URL` examples:
 
@@ -272,6 +337,8 @@ Tables are created on first start.
 | Harvest | At least 2 orders, ACOS at or under target, no exact keyword yet. Start bid = actual CPC |
 | Bid change | `bid x target / ACOS` (or -30% with no orders), at least 10 clicks, clamped to +/-30%, rounded toward the smaller change, changes under 5% skipped |
 | Budget | Enabled, at least 2 orders, ACOS at or under target, spends at least 80% of budget. Raise by `target / ACOS`, capped at 2x |
+| Cost per result (Google, Meta) | Alert when a day's cost per result rises 50% over the day before, when it is 30% over the target, or when spend brings no results. Keyword, bid and budget suggestions need revenue and are left out |
+| Delivery | Alert when a campaign with 100+ impressions the day before gets none, or falls by half |
 
 All thresholds live in `src/openads/analytics/thresholds.py`.
 
@@ -374,6 +441,7 @@ src/openads/
     accounts.py       Account
     sales.py          RoyaltyLine, OrderLine, PagesReadLine, SalesImport (publisher sales)
     actions.py        Action union: UpdateBid, PauseCampaign, AddNegativeKeyword, UpdateBudget
+    goals.py          AccountGoal, ConversionOption: what counts as a result
   actions/            Phase 2: guardrails, planner (pure), executor, ActionService
   data/models/        SQLAlchemy tables (every module must be imported in __init__.py)
     base.py           Base and portability rules
@@ -397,7 +465,7 @@ src/openads/
   providers/
     base.py           AdProvider interface every adapter implements; ProviderLogin
     registry.py       ADS_PROVIDER(S) -> adapters, in-chat logins; sales report file -> parser
-    multi.py          several platforms behind one AdProvider; amazon:US ids; allowlist
+    multi.py          several platforms behind one AdProvider; amazon:US ids; allowlist; goals
     mock/             sample data, one module per domain
     amazon/           Amazon adapter. The only place Amazon code may live
       settings.py     validated credentials (SecretStr)
@@ -409,6 +477,16 @@ src/openads/
       login.py        in-chat login (connect_ad_platform)
       cli.py          openads-amazon-auth login | check
       kdp.py          KDP Reports workbook parser
+    google/           Google Ads adapter (REST, GAQL). Reads only
+      settings.py     OAuth client, optional manager id, API version
+      auth.py         loopback login with PKCE, cached access tokens
+      client.py       GAQL search with paging, error mapping
+      mapping.py      Google rows -> OpenAds models (pure)
+      provider.py     GoogleProvider: accounts via managers, conversion goals
+    meta/             Meta Ads adapter (Graph API). Reads only
+      settings.py     system user token, optional app secret, API version
+      client.py       cursor paging, appsecret_proof, error mapping
+      provider.py     MetaProvider: ad accounts, campaigns, insights, action-type goals
   paths.py            OPENADS_HOME: where settings, logins and the database live
   xlsx.py             minimal .xlsx reader (standard library)
 plugin/               Claude Code plugin: manifest with install-time settings, /openads:today

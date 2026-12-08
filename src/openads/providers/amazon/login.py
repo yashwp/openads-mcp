@@ -43,7 +43,10 @@ class AmazonLogin(ProviderLogin):
         self._state: str | None = None
         self._started = 0.0
 
-    def start(self) -> str:
+    after_approval = ("Amazon then sends the browser to the app's return page (it may look broken; that is "
+                      "fine). Copy that page's full address and pass it to finish_connecting.")
+
+    async def start(self) -> str:
         settings = load(AmazonLoginSettings)
         self._state = secrets.token_urlsafe(24)
         self._started = self._clock()

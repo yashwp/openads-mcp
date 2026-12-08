@@ -40,6 +40,7 @@ class NegativeMatchType(StrEnum):
 
     NEGATIVE_EXACT = "negative_exact"
     NEGATIVE_PHRASE = "negative_phrase"
+    NEGATIVE_BROAD = "negative_broad"  # Google: blocks queries containing all the words, any order
 
 
 class NegativeKeyword(BaseModel):

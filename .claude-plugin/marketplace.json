@@ -1,15 +1,17 @@
 {
   "name": "openads",
-  "owner": { "name": "yashwp" },
+  "owner": {
+    "name": "yashwp"
+  },
   "metadata": {
-    "description": "OpenAds: ask Claude what to fix in your ads today. Amazon Ads now, Google and Meta next."
+    "description": "OpenAds: ask Claude what to fix in your ads today. Amazon Ads, Google Ads and Meta Ads."
   },
   "plugins": [
     {
       "name": "openads",
       "source": "./plugin",
-      "description": "Daily ads brief, wasted spend, bid and budget suggestions, and KDP royalties, from your own ad accounts. Runs on your computer.",
-      "version": "0.2.0"
+      "description": "Daily ads brief across Amazon, Google and Meta: cost per result, wasted spend, suggestions, and KDP royalties. Runs on your computer.",
+      "version": "0.3.0"
     }
   ]
 }

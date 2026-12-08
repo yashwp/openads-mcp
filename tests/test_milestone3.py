@@ -8,7 +8,7 @@ from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
 from openads.config import Settings
-from openads.core.errors import InvalidRequestError, NotFoundError, ProviderNotAvailableError
+from openads.core.errors import ConfigurationError, InvalidRequestError, NotFoundError, ProviderNotAvailableError
 from openads.core.models import CampaignState, Money, Provider
 from openads.providers.amazon import AmazonProvider
 from openads.providers.base import AdProvider
@@ -31,6 +31,8 @@ READ_TOOLS = sorted([
     "import_sales_reports", "get_royalty_dashboard", "get_book_profit",
     # Plugin release: the one-call daily brief.
     "get_daily_brief",
+    # Goals: what counts as a result. Stored locally; the ad account is not touched.
+    "list_conversion_options", "set_account_goal",
 ])
 
 
@@ -49,8 +51,8 @@ def test_config_selects_amazon(tmp_path, amazon_env):
     assert isinstance(create_provider(_settings(tmp_path, ads_provider="amazon")), AmazonProvider)
 
 
-def test_provider_without_adapter_fails_loudly(tmp_path):
-    with pytest.raises(ProviderNotAvailableError, match="google"):
+def test_provider_without_settings_fails_loudly(tmp_path, no_env_file):
+    with pytest.raises(ConfigurationError, match="GOOGLE_ADS_CLIENT_ID"):
         create_provider(_settings(tmp_path, ads_provider="google"))
 
 

@@ -78,6 +78,17 @@ class Performance(BaseModel):
 
     @computed_field
     @property
+    def cpa(self) -> OptionalRatio:
+        """Cost per result: spend / orders (orders are conversions on conversion-goal accounts).
+
+        None when there was spend but no results, for the same reason as acos.
+        """
+        if self.orders == 0:
+            return None if self.spend.amount > 0 else Decimal(0)
+        return self.spend.amount / self.orders
+
+    @computed_field
+    @property
     def roas(self) -> Ratio:
         """Return on ad spend: sales / spend."""
         return _ratio(self.sales.amount, self.spend.amount)

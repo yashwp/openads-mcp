@@ -8,6 +8,9 @@ from sqlalchemy.orm import Session
 from openads.core.models import Campaign, CampaignState, CampaignType, Money, Provider
 from openads.data.models import CampaignSnapshot
 
+#: Stored when a platform does not report a start date (the column predates that case).
+UNKNOWN_START = date(1970, 1, 1)
+
 
 class CampaignSnapshotRepository:
     """Reads and writes campaign snapshots through one Session."""
@@ -45,7 +48,7 @@ class CampaignSnapshotRepository:
         row.state = campaign.state.value
         row.daily_budget_amount = campaign.daily_budget.amount
         row.daily_budget_currency = campaign.daily_budget.currency
-        row.start_date = campaign.start_date
+        row.start_date = campaign.start_date or UNKNOWN_START
         row.end_date = campaign.end_date
         return inserted
 
@@ -79,6 +82,6 @@ def _to_domain(row: CampaignSnapshot) -> Campaign:
         type=CampaignType(row.type),
         state=CampaignState(row.state),
         daily_budget=Money(amount=row.daily_budget_amount, currency=row.daily_budget_currency),
-        start_date=row.start_date,
+        start_date=None if row.start_date == UNKNOWN_START else row.start_date,
         end_date=row.end_date,
     )

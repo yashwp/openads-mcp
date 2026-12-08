@@ -1,12 +1,22 @@
 {
   "name": "openads",
-  "version": "0.2.0",
-  "description": "Ask Claude \"what should I do in my ads today?\". Reads your ad accounts on your computer: daily brief, wasted spend, bid and budget suggestions, KDP royalties. Amazon Ads now; Google and Meta next.",
-  "author": { "name": "yashwp" },
+  "version": "0.3.0",
+  "description": "Ask Claude \"what should I do in my ads today?\". Reads your Amazon Ads, Google Ads and Meta Ads accounts on your computer: daily brief, cost per result, wasted spend, suggestions, and KDP royalties for authors.",
+  "author": {
+    "name": "yashwp"
+  },
   "homepage": "https://github.com/yashwp/openads-mcp",
   "repository": "https://github.com/yashwp/openads-mcp",
   "license": "MIT",
-  "keywords": ["ads", "amazon-ads", "kdp", "marketing", "mcp"],
+  "keywords": [
+    "ads",
+    "amazon-ads",
+    "google-ads",
+    "meta-ads",
+    "kdp",
+    "marketing",
+    "mcp"
+  ],
   "userConfig": {
     "amazon_client_id": {
       "type": "string",
@@ -34,6 +44,39 @@
       "required": false,
       "default": "na"
     },
+    "google_client_id": {
+      "type": "string",
+      "title": "Google Ads OAuth client ID",
+      "description": "From a Google Cloud project: an OAuth client of type Desktop app (ends with .apps.googleusercontent.com). Leave empty if you do not use Google Ads.",
+      "required": false
+    },
+    "google_client_secret": {
+      "type": "string",
+      "title": "Google Ads OAuth client secret",
+      "description": "From the same OAuth client.",
+      "required": false,
+      "sensitive": true
+    },
+    "google_login_customer_id": {
+      "type": "string",
+      "title": "Google Ads manager account ID (optional)",
+      "description": "Only when access goes through a manager account (MCC), for example 123-456-7890.",
+      "required": false
+    },
+    "meta_access_token": {
+      "type": "string",
+      "title": "Meta Ads system user token",
+      "description": "From Business Settings > System users > Generate token, with ads_read. Leave empty if you do not use Meta Ads.",
+      "required": false,
+      "sensitive": true
+    },
+    "meta_app_secret": {
+      "type": "string",
+      "title": "Meta app secret (optional)",
+      "description": "Only if the Meta app requires appsecret_proof.",
+      "required": false,
+      "sensitive": true
+    },
     "allowed_accounts": {
       "type": "string",
       "title": "Only show these accounts (optional)",
@@ -45,12 +88,23 @@
       "title": "KDP downloads folder (optional)",
       "description": "Folder where you save KDP report downloads (KDP_*.xlsx). Usually Downloads.",
       "required": false
+    },
+    "sales_enabled": {
+      "type": "boolean",
+      "title": "Book sales tools (KDP)",
+      "description": "For book authors. Turn off for other advertisers.",
+      "required": false,
+      "default": true
     }
   },
   "mcpServers": {
     "openads": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/yashwp/openads-mcp@v0.2.0", "openads"],
+      "args": [
+        "--from",
+        "git+https://github.com/yashwp/openads-mcp@v0.3.0",
+        "openads"
+      ],
       "env": {
         "OPENADS_HOME": "~/.openads",
         "ADS_PROVIDERS": "auto",
@@ -60,7 +114,13 @@
         "AMAZON_ADS_REDIRECT_URI": "${user_config.amazon_redirect_uri}",
         "AMAZON_ADS_REGION": "${user_config.amazon_region}",
         "ALLOWED_ACCOUNTS": "${user_config.allowed_accounts}",
-        "SALES_IMPORT_DIR": "${user_config.sales_import_dir}"
+        "SALES_IMPORT_DIR": "${user_config.sales_import_dir}",
+        "GOOGLE_ADS_CLIENT_ID": "${user_config.google_client_id}",
+        "GOOGLE_ADS_CLIENT_SECRET": "${user_config.google_client_secret}",
+        "GOOGLE_ADS_LOGIN_CUSTOMER_ID": "${user_config.google_login_customer_id}",
+        "META_ADS_ACCESS_TOKEN": "${user_config.meta_access_token}",
+        "META_ADS_APP_SECRET": "${user_config.meta_app_secret}",
+        "SALES_ENABLED": "${user_config.sales_enabled}"
       }
     }
   }

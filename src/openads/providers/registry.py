@@ -38,9 +38,27 @@ def _amazon(settings: Settings, session_factory: sessionmaker[Session]) -> AdPro
     return AmazonProvider(load(AmazonSettings), store=ReportStore(session_factory, Provider.AMAZON.value))
 
 
+def _google(settings: Settings, session_factory: sessionmaker[Session]) -> AdProvider:
+    from openads.data.repositories.goals import GoalStore
+    from openads.providers.google import GoogleProvider
+    from openads.providers.google.settings import GoogleSettings, load
+
+    return GoogleProvider(load(GoogleSettings), goals=GoalStore(session_factory, Provider.GOOGLE.value))
+
+
+def _meta(settings: Settings, session_factory: sessionmaker[Session]) -> AdProvider:
+    from openads.data.repositories.goals import GoalStore
+    from openads.providers.meta import MetaProvider
+    from openads.providers.meta.settings import MetaSettings, load
+
+    return MetaProvider(load(MetaSettings), goals=GoalStore(session_factory, Provider.META.value))
+
+
 _REGISTRY: dict[Provider, ProviderFactory] = {
     Provider.MOCK: _mock,
     Provider.AMAZON: _amazon,
+    Provider.GOOGLE: _google,
+    Provider.META: _meta,
 }
 
 
@@ -67,15 +85,46 @@ def _amazon_login() -> ProviderLogin:
     return AmazonLogin()
 
 
-#: For "auto" and multi-platform mode: is a platform set up, and is it logged in?
-#: Google and Meta join here when their adapters exist.
-_STATUS: dict[Provider, Callable[[], bool | None]] = {Provider.AMAZON: _amazon_status}
+def _google_status() -> bool | None:
+    from openads.providers.google.settings import GoogleCredentials, is_configured, load, presence
 
-#: In-chat logins, per platform.
-_LOGINS: dict[Provider, Callable[[], ProviderLogin]] = {Provider.AMAZON: _amazon_login}
+    if not is_configured():
+        return None
+    load(GoogleCredentials)
+    return bool(presence().refresh_token)
+
+
+def _google_login() -> ProviderLogin:
+    from openads.providers.google.auth import GoogleLogin
+
+    return GoogleLogin()
+
+
+def _meta_status() -> bool | None:
+    """Meta uses a system user token from the settings: set up means ready, no login step."""
+    from openads.providers.meta.settings import MetaSettings, is_configured, load
+
+    if not is_configured():
+        return None
+    load(MetaSettings)
+    return True
+
+
+#: For "auto" and multi-platform mode: is a platform set up, and is it logged in?
+_STATUS: dict[Provider, Callable[[], bool | None]] = {
+    Provider.AMAZON: _amazon_status,
+    Provider.GOOGLE: _google_status,
+    Provider.META: _meta_status,
+}
+
+#: In-chat logins, per platform. Meta has none: its system user token is a setting.
+_LOGINS: dict[Provider, Callable[[], ProviderLogin]] = {
+    Provider.AMAZON: _amazon_login,
+    Provider.GOOGLE: _google_login,
+}
 
 #: Platforms planned but not built, so a clear message beats "unknown".
-PLANNED = {Provider.GOOGLE: "Google Ads", Provider.META: "Meta Ads"}
+PLANNED: dict[Provider, str] = {}
 
 
 def login_for(provider: Provider) -> ProviderLogin:

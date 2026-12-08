@@ -5,6 +5,7 @@ Layout:
     campaigns.py  CampaignSnapshot
     actions.py    ActionPlanRow, AuditLogRow (append-only)
     reports.py    ReportRequestRow, ReportDayRow (cached platform reports)
+    goals.py      AccountGoalRow (what counts as a result, per account)
     sales.py      SalesImportRow, RoyaltyLineRow, OrderLineRow, PagesReadRow (publisher sales)
 
 Every table module MUST be imported here. SQLAlchemy only knows a table once
@@ -15,8 +16,9 @@ skipped by create_all (and later by Alembic autogenerate).
 from openads.data.models.actions import ActionPlanRow, AuditLogRow
 from openads.data.models.base import Base
 from openads.data.models.campaigns import CampaignSnapshot
+from openads.data.models.goals import AccountGoalRow
 from openads.data.models.reports import ReportDayRow, ReportRequestRow
 from openads.data.models.sales import OrderLineRow, PagesReadRow, RoyaltyLineRow, SalesImportRow
 
-__all__ = ["ActionPlanRow", "AuditLogRow", "Base", "CampaignSnapshot", "OrderLineRow", "PagesReadRow", "ReportDayRow", "ReportRequestRow",
+__all__ = ["AccountGoalRow", "ActionPlanRow", "AuditLogRow", "Base", "CampaignSnapshot", "OrderLineRow", "PagesReadRow", "ReportDayRow", "ReportRequestRow",
            "RoyaltyLineRow", "SalesImportRow"]

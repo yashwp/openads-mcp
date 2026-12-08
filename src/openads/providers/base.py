@@ -11,9 +11,14 @@ not block the server.
 from abc import ABC, abstractmethod
 from datetime import date
 
+from openads.core.errors import InvalidRequestError, ProviderNotAvailableError
+
 from openads.core.models import (
+    AccountGoal,
     AdvertisedProductPerformance,
     Account,
+    ConversionOption,
+    Measure,
     Campaign,
     CampaignMetrics,
     DailyCampaignMetrics,
@@ -35,9 +40,38 @@ class AdProvider(ABC):
     #: Which platform this adapter serves. Set by each subclass.
     name: Provider
 
+    #: What a result is on this platform when the user has not said: "sales" or "conversions".
+    default_measure: Measure = "sales"
+    #: True when results mean nothing until the user picks which conversions count (Meta).
+    goal_required: bool = False
+    #: Where per-account goals are kept. Set by the registry for platforms that use goals.
+    goals = None  # GoalStore | None; untyped here to keep the data layer out of the interface
+
     async def provider_name(self, account_id: str) -> Provider:
         """Platform that owns an account. One-platform adapters always answer `name`."""
         return self.name
+
+    # Goals: what counts as a result ---------------------------------------------
+
+    async def goal_defaults(self, account_id: str) -> tuple[Measure, bool]:
+        """(default measure, whether the user must choose conversions first) for an account."""
+        return self.default_measure, self.goal_required
+
+    async def get_conversion_options(self, account_id: str) -> list[ConversionOption]:
+        """Things this platform can count as a result for the account. Empty: nothing to choose."""
+        return []
+
+    async def get_goal(self, account_id: str) -> AccountGoal | None:
+        return self.goals.get(account_id) if self.goals is not None else None
+
+    async def set_goal(self, goal: AccountGoal) -> AccountGoal:
+        """Store what counts as a result. The adapter counts those from then on."""
+        if self.goals is None:
+            raise ProviderNotAvailableError(f"{self.name.value} has no choice of results; it always counts sales.")
+        options = {o.id for o in await self.get_conversion_options(goal.account_id)}
+        if unknown := [r for r in goal.results if r not in options]:
+            raise InvalidRequestError(f"Unknown result types {unknown}. Use list_conversion_options.")
+        return self.goals.set(goal)
 
     # Read ----------------------------------------------------------------
 
@@ -148,9 +182,11 @@ class ProviderLogin(ABC):
     """
 
     provider: Provider
+    #: What the user does after approving, shown with the consent link.
+    after_approval: str = "Then call finish_connecting with the full address the browser ends on."
 
     @abstractmethod
-    def start(self) -> str:
+    async def start(self) -> str:
         """Begin a login. Returns the consent page URL for the user to open."""
 
     @abstractmethod
