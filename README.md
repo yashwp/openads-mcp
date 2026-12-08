@@ -41,6 +41,93 @@ Actions (Milestone 6) run on mock data; Amazon writes are not enabled yet.
 | `get_audit_log` | Every dry run and applied, rejected, failed or skipped change |
 | `execute_plan` | Apply a plan with its one-time token. **Registered only when `EXECUTION_ENABLED=true`** |
 
+## Quick start
+
+Runs on your own computer. Your ad data and credentials stay on it: the server talks only to
+Claude on the same machine and to the Amazon Ads API.
+
+### 1. Install
+
+Needs [git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/)
+(uv installs the right Python by itself).
+
+```bash
+git clone https://github.com/yashwp/openads-mcp.git
+cd openads-mcp
+uv sync
+cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
+```
+
+Out of the box it runs on built-in sample data (`ADS_PROVIDER=mock`) with a local SQLite
+file, so you can try every tool before connecting a real account.
+
+### 2. Connect it to Claude
+
+Use the full path of the `openads-mcp` folder you cloned. `--directory` makes the server
+read `.env` and keep its database in that folder.
+
+**Claude Code:**
+
+```bash
+claude mcp add openads -- uv --directory /full/path/to/openads-mcp run openads
+```
+
+**Claude Desktop:** Settings > Developer > Edit Config, then add to `claude_desktop_config.json`
+and restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "openads": {
+      "command": "uv",
+      "args": ["--directory", "/full/path/to/openads-mcp", "run", "openads"]
+    }
+  }
+}
+```
+
+On Windows double every backslash in the JSON path: `C:\\Users\\you\\openads-mcp`. If Claude cannot find `uv`, put
+its full path in `command` (`where uv` on Windows, `which uv` on macOS and Linux).
+
+Try it: ask Claude "list my campaigns" or "find wasted spend for the last 30 days".
+
+### 3. Connect your Amazon Ads account
+
+Amazon gives API access per developer, so each user needs their own approval (free, takes
+days to weeks):
+
+1. Create a [Login with Amazon](https://developer.amazon.com/loginwithamazon/console/site/lwa/overview.html)
+   security profile. Note its client ID and client secret.
+2. Apply for Amazon Ads API access with that profile, following
+   [Amazon's onboarding guide](https://advertising.amazon.com/API/docs/en-us/guides/onboarding/overview).
+   Use the same Amazon account that owns your ad accounts.
+3. When approved, follow [Amazon setup](#amazon-setup-once-api-access-is-approved) below.
+
+Never paste the client secret or refresh token into a chat with Claude or anyone else.
+
+### 4. Book sales (KDP authors, optional)
+
+Download any report from KDP Reports into your Downloads folder, then ask Claude to
+"import my KDP reports". See [Book sales](#book-sales-kdp).
+
+### Limits today
+
+| Area | State |
+|---|---|
+| Amazon reads (campaigns, keywords, targets, performance, search terms, placements) | Live |
+| Amazon changes (bids, budgets, pause, negatives) | Not enabled. Plans and dry runs work; applying them works on sample data only |
+| Platforms | Amazon Sponsored Products only. Google and Meta not built |
+| KDP sales | Manual download, then import. KDP has no API |
+
+### Update
+
+```bash
+git pull
+uv sync
+```
+
+Database changes apply on next start.
+
 ## Actions and guardrails
 
 ```
@@ -126,7 +213,7 @@ uv run openads-reports fetch --account US --days 14 --refresh
 ```
 
 To run it every morning, create a Windows Task Scheduler task that runs that command with
-`D:\openads\openads-mcp` as the start folder. Amazon keeps about 95 days of report data.
+the `openads-mcp` folder as the start folder (macOS and Linux: a cron job). Amazon keeps about 95 days of report data.
 
 KDP royalties and organic sales are not in any Amazon API. Ads data covers sales attributed
 to ads only; the next section adds the rest.
@@ -165,8 +252,9 @@ step, set `AUTO_MIGRATE=false` and run `uv run alembic upgrade head`. After chan
 
 ## Run
 
+For development:
+
 ```bash
-pip install uv
 uv sync
 uv run pytest
 OPENADS_TEST_POSTGRES_URL=postgresql+psycopg://... uv run pytest   # also runs the Postgres test
