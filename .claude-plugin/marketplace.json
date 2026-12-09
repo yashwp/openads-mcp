@@ -11,7 +11,7 @@
       "name": "openads",
       "source": "./plugin",
       "description": "Daily ads brief across Amazon, Google and Meta: cost per result, wasted spend, suggestions, and KDP royalties. Runs on your computer.",
-      "version": "0.3.0"
+      "version": "0.3.1"
     }
   ]
 }

@@ -138,7 +138,7 @@ For people who use the normal Claude Desktop chat. Someone technical does steps 
      "mcpServers": {
        "openads": {
          "command": "/Users/NAME/.local/bin/uvx",
-         "args": ["--from", "git+https://github.com/yashwp/openads-mcp@v0.3.0", "openads"],
+         "args": ["--from", "git+https://github.com/yashwp/openads-mcp@v0.3.1", "openads"],
          "env": { "OPENADS_HOME": "~/.openads" }
        }
      }
@@ -197,7 +197,7 @@ downloads by itself. See [Book sales](#book-sales-kdp).
 ### Update
 
 Plugin: `/plugin marketplace update openads`, then update the plugin when a new version is listed.
-Desktop config: change `@v0.3.0` to the new version and restart Claude Desktop.
+Desktop config: change `@v0.3.1` to the new version and restart Claude Desktop.
 Database changes apply on next start.
 
 ### Google Ads access

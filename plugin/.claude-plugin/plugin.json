@@ -1,6 +1,6 @@
 {
   "name": "openads",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Ask Claude \"what should I do in my ads today?\". Reads your Amazon Ads, Google Ads and Meta Ads accounts on your computer: daily brief, cost per result, wasted spend, suggestions, and KDP royalties for authors.",
   "author": {
     "name": "yashwp"
@@ -102,7 +102,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "git+https://github.com/yashwp/openads-mcp@v0.3.0",
+        "git+https://github.com/yashwp/openads-mcp@v0.3.1",
         "openads"
       ],
       "env": {
