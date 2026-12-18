@@ -1,13 +1,15 @@
-"""Entry point. Builds the MCP server and runs it over stdio for Claude."""
+"""Entry point. Builds the MCP server and runs it over stdio (default) or http (remote connector)."""
 
 import sys
 
 from fastmcp import FastMCP
+from starlette.middleware import Middleware
 
 from openads import paths
 from openads.config import Settings, get_settings
-from openads.core.errors import OpenAdsError
+from openads.core.errors import ConfigurationError, OpenAdsError
 from openads.data.db import init_db, make_engine, make_session_factory
+from openads.mcp.http_auth import MIN_TOKEN_LENGTH, TokenAuth
 from openads.mcp.tools import ToolDeps, register_tools
 from openads.providers.base import AdProvider
 from openads.providers.registry import create_provider
@@ -47,8 +49,45 @@ def create_server(settings: Settings | None = None, provider: AdProvider | None 
     return mcp
 
 
+def http_run_options(settings: Settings) -> dict:
+    """Arguments for serving over http, or ConfigurationError when the setup is unsafe.
+
+    http means a network port, so three things are required: a long secret,
+    writes switched off, and a Host allow-list that includes the public name.
+    """
+    token = settings.mcp_token.get_secret_value().strip() if settings.mcp_token else ""
+    if len(token) < MIN_TOKEN_LENGTH:
+        raise ConfigurationError(
+            f"MCP_TOKEN must be set to a secret of at least {MIN_TOKEN_LENGTH} characters when MCP_TRANSPORT=http."
+        )
+    if settings.execution_enabled:
+        raise ConfigurationError(
+            "EXECUTION_ENABLED=true is not allowed with MCP_TRANSPORT=http. "
+            "Remote access is read-only; use Claude Desktop or Claude Code to apply changes."
+        )
+    hosts = ["127.0.0.1", "localhost", f"127.0.0.1:{settings.mcp_port}", f"localhost:{settings.mcp_port}"]
+    if settings.mcp_public_host:
+        hosts.append(settings.mcp_public_host)
+    return {
+        "transport": "http",
+        "host": settings.mcp_host,
+        "port": settings.mcp_port,
+        "path": "/mcp",
+        "show_banner": False,
+        "log_level": "warning",
+        "host_origin_protection": True,
+        "allowed_hosts": hosts,
+        # The path can carry the token, so never write request lines to a log.
+        "uvicorn_config": {"access_log": False},
+        "middleware": [Middleware(TokenAuth, token=token)],
+    }
+
+
 def main() -> None:
-    """Called by the `openads` command. stdio is how Claude Desktop and Claude Code talk to local servers.
+    """Called by the `openads` command.
+
+    Default is stdio, how Claude Desktop and Claude Code talk to local servers.
+    MCP_TRANSPORT=http serves a Claude custom connector instead (see the README).
 
     Configuration problems stop the process before it serves anything, with a
     readable message on stderr (stdout belongs to the MCP protocol) and exit code 1.
@@ -57,11 +96,16 @@ def main() -> None:
     paths.drop_blank_settings(set(Settings.model_fields))
     try:
         paths.ensure_home()
-        server = create_server()
+        settings = get_settings()
+        options = http_run_options(settings) if settings.mcp_transport == "http" else None
+        server = create_server(settings)
     except OpenAdsError as exc:
         print("OpenAds MCP failed to start.", exc, sep="\n", file=sys.stderr)
         sys.exit(1)
-    server.run(transport="stdio", show_banner=False)
+    if options:
+        server.run(**options)
+    else:
+        server.run(transport="stdio", show_banner=False)
 
 
 if __name__ == "__main__":

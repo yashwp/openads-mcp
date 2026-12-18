@@ -167,6 +167,34 @@ person sees depends only on the logins made on their computer.
 Whoever uses the laptop can read `~/.openads/.env`. It is their file. Put only their
 company's credentials there.
 
+### Claude on the web and phone (remote connector, one person, read-only)
+
+Claude web and mobile cannot start a program on your computer. They call a public
+HTTPS address instead. The server can serve that address from your own PC, and a free
+Cloudflare Tunnel makes it reachable. Your ad logins stay in your `.env` and never leave the PC.
+The PC must be on and awake, and the tunnel running, whenever you use it.
+
+Settings (in your `.env`):
+
+| Setting | Meaning |
+|---|---|
+| `MCP_TRANSPORT=http` | Serve over http instead of stdio |
+| `MCP_TOKEN` | Secret of 32+ characters. Every request must carry it |
+| `MCP_PUBLIC_HOST` | The tunnel hostname, for example `ads.example.com`. Other Host names are refused |
+| `MCP_PORT` | Local port, default 8765. `MCP_HOST` stays `127.0.0.1` |
+
+The server refuses to start in http mode with a short token, or with `EXECUTION_ENABLED=true`.
+Remote mode is read-only: apply changes from Claude Desktop or Claude Code on the PC.
+The token goes in the connector's request header (`Authorization: Bearer <token>` or
+`X-API-Key: <token>`). If the form has no header field, put it in the URL path:
+`https://<host>/<token>/mcp`. Request lines are never logged, since the path can hold the token.
+
+Make a token:
+
+```powershell
+uv run --no-sync python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
 ### Where things are kept
 
 | What | Where |
@@ -309,6 +337,7 @@ Developer mode: copy `.env.example` to `.env`. Installed mode: `~/.openads/.env`
 | `ALLOWED_ACCOUNTS` | empty | Comma-separated ids, aliases or names. Every other account is hidden |
 | `DEFAULT_ACCOUNT_ID` | `mock-us` | Used when a tool call names no account. Empty: the only account, if there is one |
 | `SALES_ENABLED` | `true` | KDP tools. `false` for advertisers who are not book publishers |
+| `MCP_TRANSPORT` | `stdio` | `http` serves a remote connector. See "Claude on the web and phone" |
 | `DATABASE_URL` | SQLite file | See below |
 | `AUTO_MIGRATE` | `true` | Apply migrations at startup |
 | `TARGET_ACOS` | `0.40` | ACOS the analytics aim for. Set near breakeven: royalty / list price |

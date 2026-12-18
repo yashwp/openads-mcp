@@ -9,7 +9,9 @@ from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, field_validator, model_validator
+from typing import Literal
+
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from openads import paths
@@ -82,7 +84,23 @@ class Settings(BaseSettings):
     #: Minutes a reviewed plan stays executable.
     plan_ttl_minutes: int = Field(default=15, ge=1, le=1440)
 
-    @field_validator("ads_providers", "allowed_accounts", "default_account_id")
+    # Remote mode. Off by default: Claude Desktop and Claude Code start the server themselves over stdio.
+
+    #: "stdio" (default) or "http". http serves a Claude custom connector, usually behind a tunnel.
+    mcp_transport: Literal["stdio", "http"] = "stdio"
+
+    #: Address the http server listens on. Keep 127.0.0.1: the tunnel runs on the same PC.
+    mcp_host: str = "127.0.0.1"
+    mcp_port: int = Field(default=8765, ge=1, le=65535)
+
+    #: Secret every http request must carry (header Authorization: Bearer, header X-API-Key,
+    #: or the first part of the URL path). Required for http, at least 32 characters.
+    mcp_token: SecretStr | None = None
+
+    #: Public hostname the tunnel serves, for example "ads.example.com". Requests for any other Host are refused.
+    mcp_public_host: str | None = None
+
+    @field_validator("ads_providers", "allowed_accounts", "default_account_id", "mcp_public_host")
     @classmethod
     def _blank_is_none(cls, v: str | None) -> str | None:
         return v.strip() if v and v.strip() else None
