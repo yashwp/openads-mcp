@@ -339,6 +339,7 @@ Developer mode: copy `.env.example` to `.env`. Installed mode: `~/.openads/.env`
 | `DEFAULT_ACCOUNT_ID` | `mock-us` | Used when a tool call names no account. Empty: the only account, if there is one |
 | `SALES_ENABLED` | `true` | KDP tools. `false` for advertisers who are not book publishers |
 | `MCP_TRANSPORT` | `stdio` | `http` serves a remote connector. See "Claude on the web and phone" |
+| `OPENADS_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO` or `WARNING`. Every tool call is logged (tool, account, time, and the reason when it fails) to the terminal and `logs/openads.log` next to the database. Only ids and dates are logged, never tokens |
 | `DATABASE_URL` | SQLite file | See below |
 | `AUTO_MIGRATE` | `true` | Apply migrations at startup |
 | `TARGET_ACOS` | `0.40` | ACOS the analytics aim for. Set near breakeven: royalty / list price |

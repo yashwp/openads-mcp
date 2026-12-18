@@ -14,10 +14,13 @@ constant-time. The token is never logged.
 
 import hmac
 import json
+import logging
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 MIN_TOKEN_LENGTH = 32
+
+log = logging.getLogger("openads.http")
 
 
 def _same(a: str, b: str) -> bool:
@@ -57,6 +60,8 @@ class TokenAuth:
             await self.app(scope, receive, send)
             return
 
+        # Method only: the path may hold a mistyped token.
+        log.warning("rejected a request without a valid token (%s)", scope.get("method", "?"))
         body = json.dumps({"error": "unauthorized"}).encode()
         await send(
             {

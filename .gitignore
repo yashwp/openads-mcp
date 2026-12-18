@@ -22,6 +22,9 @@ build/
 reports/*
 !reports/.gitkeep
 
+# Server logs
+logs/
+
 # Editors / OS
 .vscode/
 .idea/

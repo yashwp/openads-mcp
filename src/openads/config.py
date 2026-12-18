@@ -84,6 +84,9 @@ class Settings(BaseSettings):
     #: Minutes a reviewed plan stays executable.
     plan_ttl_minutes: int = Field(default=15, ge=1, le=1440)
 
+    #: Detail written to the terminal and to logs/openads.log: DEBUG, INFO or WARNING.
+    openads_log_level: Literal["DEBUG", "INFO", "WARNING"] = "INFO"
+
     # Remote mode. Off by default: Claude Desktop and Claude Code start the server themselves over stdio.
 
     #: "stdio" (default) or "http". http serves a Claude custom connector, usually behind a tunnel.
