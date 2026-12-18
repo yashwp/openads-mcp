@@ -174,11 +174,12 @@ HTTPS address instead. The server can serve that address from your own PC, and a
 Cloudflare Tunnel makes it reachable. Your ad logins stay in your `.env` and never leave the PC.
 The PC must be on and awake, and the tunnel running, whenever you use it.
 
-Settings (in your `.env`):
+Settings (`MCP_TOKEN` and `MCP_PUBLIC_HOST` can live in your `.env`; `MCP_TRANSPORT=http` is set only by
+`scripts/serve-remote.ps1`, so Claude Desktop keeps using stdio from the same `.env`):
 
 | Setting | Meaning |
 |---|---|
-| `MCP_TRANSPORT=http` | Serve over http instead of stdio |
+| `MCP_TRANSPORT=http` | Serve over http instead of stdio. Set by `scripts/serve-remote.ps1`, not in `.env` |
 | `MCP_TOKEN` | Secret of 32+ characters. Every request must carry it |
 | `MCP_PUBLIC_HOST` | The tunnel hostname, for example `ads.example.com`. Other Host names are refused |
 | `MCP_PORT` | Local port, default 8765. `MCP_HOST` stays `127.0.0.1` |
