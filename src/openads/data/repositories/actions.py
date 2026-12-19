@@ -9,8 +9,9 @@ from openads.data.models import ActionPlanRow, AuditLogRow
 
 
 def as_utc(dt: datetime) -> datetime:
-    """SQLite hands datetimes back without a timezone. Everything is stored in UTC, so attach it."""
-    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+    """Everything is stored in UTC. SQLite hands datetimes back without a timezone (attach UTC);
+    Postgres hands them back in the connection's timezone (convert to UTC, or messages say "UTC" over local time)."""
+    return dt.astimezone(UTC) if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 class ActionPlanRepository:

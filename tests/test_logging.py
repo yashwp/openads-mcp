@@ -1,6 +1,8 @@
 """Logging: one line per tool call with the reason for failures, and no secrets."""
 
 import logging
+from datetime import UTC, datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 from fastmcp import Client
@@ -9,7 +11,9 @@ from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.testclient import TestClient
 
-from openads.mcp.call_log import describe_args
+from openads.core.errors import ReportPendingError
+from openads.data.repositories.actions import as_utc
+from openads.mcp.call_log import CallLogger, describe_args
 from openads.mcp.http_auth import TokenAuth
 from openads.server import create_server, setup_logging
 
@@ -65,3 +69,26 @@ def test_setup_logging_writes_a_file_and_a_console_handler(settings, tmp_path, m
             logger.removeHandler(handler)
         logger.propagate = True
         logger.setLevel(logging.NOTSET)
+
+
+async def test_pending_report_is_info_not_a_failure(caplog):
+    caplog.set_level(logging.INFO, logger="openads.calls")
+    context = SimpleNamespace(message=SimpleNamespace(name="get_search_terms", arguments={"account_id": "amazon:UK"}))
+
+    async def pending(_ctx):
+        try:
+            raise ReportPendingError("Amazon is building the report")
+        except ReportPendingError as exc:
+            raise ToolError(str(exc)) from exc
+
+    with pytest.raises(ToolError):
+        await CallLogger().on_call_tool(context, pending)
+    record = next(r for r in caplog.records if "PENDING" in r.getMessage())
+    assert record.levelno == logging.INFO and "account_id=amazon:UK" in record.getMessage()
+
+
+def test_as_utc_converts_instead_of_relabelling():
+    ist = datetime(2026, 12, 19, 12, 3, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    assert as_utc(ist) == datetime(2026, 12, 19, 6, 33, tzinfo=UTC)
+    assert as_utc(ist).hour == 6  # was 12 when only the label was attached
+    assert as_utc(datetime(2026, 12, 19, 6, 33)).tzinfo is UTC

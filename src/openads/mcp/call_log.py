@@ -15,6 +15,8 @@ from typing import Any
 from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 
+from openads.core.errors import ReportPendingError
+
 log = logging.getLogger("openads.calls")
 
 #: Argument names whose values are safe and useful to log.
@@ -41,6 +43,10 @@ class CallLogger(Middleware):
             result = await call_next(context)
         except ToolError as exc:
             reason = " ".join(str(exc).split())[:_MAX_REASON]
+            if isinstance(exc.__cause__, ReportPendingError):
+                # Normal on the first ask for a period: Amazon is still building the report.
+                log.info("tool=%s PENDING in %.1fs [%s] %s", name, time.perf_counter() - started, args, reason)
+                raise
             log.warning("tool=%s FAILED in %.1fs [%s] reason: %s", name, time.perf_counter() - started, args, reason)
             raise
         except Exception:
