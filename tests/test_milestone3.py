@@ -35,6 +35,8 @@ READ_TOOLS = sorted([
     "list_conversion_options", "set_account_goal",
     # Change history: snapshots of bids, budgets and states, and what changed between them.
     "track_changes", "get_recent_changes",
+    # One-call daily report: totals in dollars, pace, verdicts against break-even, at most 7 actions.
+    "get_daily_report",
 ])
 
 

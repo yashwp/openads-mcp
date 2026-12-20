@@ -53,6 +53,7 @@ def register_tools(mcp: FastMCP, deps: ToolDeps) -> None:
     from openads.mcp.analytics_tools import register_analytics_tools
     from openads.mcp.brief_tools import register_brief_tools
     from openads.mcp.history_tools import register_history_tools
+    from openads.mcp.report_tools import register_report_tools
     from openads.mcp.performance_tools import register_performance_tools
     from openads.mcp.sales_tools import register_sales_tools
 
@@ -63,6 +64,7 @@ def register_tools(mcp: FastMCP, deps: ToolDeps) -> None:
         register_sales_tools(mcp, deps)
     register_brief_tools(mcp, deps)
     register_history_tools(mcp, deps)
+    register_report_tools(mcp, deps)
     provider = deps.provider
 
     def account(account_id: str | None) -> str:

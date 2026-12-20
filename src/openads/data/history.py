@@ -19,6 +19,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from openads.core.models import CampaignChanges, ChangeEvent, Keyword, Target
+from openads.core.rates import money_text
 from openads.data.models import CampaignSnapshot, ChangeEventRow, TargetSnapshot
 from openads.data.repositories import CampaignSnapshotRepository
 from openads.providers.base import AdProvider
@@ -33,12 +34,6 @@ class SnapshotResult(BaseModel):
     targets: int
     #: Changes found against the previous snapshot (recomputed, not added, when run again the same day).
     new_events: int
-
-
-def money_text(amount: Decimal) -> str:
-    """'0.7000' -> '0.70', '3' -> '3.00', '0.575' stays '0.575'. Exact, never rounded."""
-    amount = amount.normalize()
-    return str(amount.quantize(Decimal("0.01"))) if amount.as_tuple().exponent > -2 else str(amount)
 
 
 def _target_rows(targets: list[Target], keywords: list[Keyword]) -> list[dict]:

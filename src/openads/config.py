@@ -16,6 +16,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from openads import paths
 from openads.core.models import Provider
+from openads.core.rates import parse_break_even, parse_rates
 
 
 class Settings(BaseSettings):
@@ -99,6 +100,34 @@ class Settings(BaseSettings):
     #: Secret every http request must carry (header Authorization: Bearer, header X-API-Key,
     #: or the first part of the URL path). Required for http, at least 32 characters.
     mcp_token: SecretStr | None = None
+
+    # Daily report. Defaults are the advertiser's own numbers; override in .env.
+    #: Dollars per one unit of each currency. KDP's own factors (Nov 24), so royalties match the Estimator.
+    fx_to_usd: str = "USD=1,GBP=1.302,AUD=0.6634,CAD=0.6966"
+    #: Rupees per dollar, for the net-profit line.
+    usd_inr: Decimal = Decimal("92.6")
+    #: Royalty goal for the month, in dollars.
+    royalty_goal: Decimal = Decimal("1000")
+    #: Break-even ACoS per book as fractions. A book is the start of the campaign name ("Tonsil-Auto-US" -> Tonsil);
+    #: add -US or -UK to differ by market.
+    book_break_even: str = (
+        "BrokenArm-US=0.36,BrokenArm-UK=0.38,BrokenLeg-UK=0.38,Knee=0.40,Christmas-US=0.32,Tonsil-US=0.34,"
+        "SixWeeks=0.39,OneHandAdult=0.40,SrCat=0.30,Retirement-UK=0.42")
+
+    @field_validator("fx_to_usd")
+    @classmethod
+    def _valid_rates(cls, v: str) -> str:
+        rates = parse_rates(v)
+        if "USD" not in rates:
+            rates = {"USD": Decimal(1)} | rates
+            return ",".join(f"{k}={n}" for k, n in rates.items())
+        return v
+
+    @field_validator("book_break_even")
+    @classmethod
+    def _valid_break_even(cls, v: str) -> str:
+        parse_break_even(v)
+        return v
 
     #: Public hostname the tunnel serves, for example "ads.example.com". Requests for any other Host are refused.
     mcp_public_host: str | None = None
