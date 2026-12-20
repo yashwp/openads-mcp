@@ -33,6 +33,8 @@ READ_TOOLS = sorted([
     "get_daily_brief",
     # Goals: what counts as a result. Stored locally; the ad account is not touched.
     "list_conversion_options", "set_account_goal",
+    # Change history: snapshots of bids, budgets and states, and what changed between them.
+    "track_changes", "get_recent_changes",
 ])
 
 

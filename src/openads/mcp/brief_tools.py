@@ -18,6 +18,7 @@ from openads.analytics.thresholds import Thresholds
 from openads.core.errors import ProviderNotAvailableError
 from openads.core.models import Account, AccountGoal, ConversionOption, Measure, Provider
 from openads.envfile import set_env_value
+from openads.mcp.accounts import resolve_accounts
 from openads.mcp.sales_tools import _find_account, import_new_sales_files, latest_sales_day, royalty_dashboard
 from openads.providers.base import ProviderLogin
 from openads.providers.multi import MultiProvider
@@ -48,13 +49,7 @@ def register_brief_tools(mcp: FastMCP, deps) -> None:
         return TODAY_PROMPT
 
     async def accounts_for(account_id: str | None) -> list[Account]:
-        accounts = await deps.provider.get_accounts()
-        if account_id:
-            return [_find_account(accounts, account_id)]
-        if settings.multi_provider or not settings.default_account_id:
-            return accounts
-        # Single-platform mode: the configured default account, as every other tool uses.
-        return [_find_account(accounts, settings.default_account_id)]
+        return await resolve_accounts(deps, account_id)
 
     @mcp.tool
     async def get_daily_brief(account_id: str | None = None, day: date | None = None) -> DailyBrief:

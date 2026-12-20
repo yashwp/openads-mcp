@@ -7,6 +7,7 @@ Layout:
     targets.py       Target, TargetKind, TargetingPerformance
     sales.py         RoyaltyLine, OrderLine, PagesReadLine, SalesImport (publisher sales, not ads)
     goals.py         AccountGoal, ConversionOption, Measure (what counts as a result)
+    changes.py       ChangeEvent, CampaignChanges, RecentChanges (what changed between daily snapshots)
     keywords.py      Keyword, MatchType, KeywordState
     search_terms.py  SearchTerm
     actions.py       Action union: UpdateBid, PauseCampaign, AddNegativeKeyword, UpdateBudget
@@ -37,6 +38,7 @@ from openads.core.models.campaigns import (
     PlacementPerformance,
     TargetingType,
 )
+from openads.core.models.changes import CampaignChanges, ChangeEvent, RecentChanges
 from openads.core.models.goals import AccountGoal, ConversionOption, Measure
 from openads.core.models.common import Money, OptionalRatio, Performance, Provider, Ratio
 from openads.core.models.keywords import Keyword, KeywordState, MatchType, NegativeKeyword, NegativeMatchType
@@ -53,6 +55,9 @@ from openads.core.models.targets import AUTO_KINDS, Target, TargetingPerformance
 
 __all__ = [
     "AccountGoal",
+    "CampaignChanges",
+    "ChangeEvent",
+    "RecentChanges",
     "ConversionOption",
     "Measure",
     "Action",

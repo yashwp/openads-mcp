@@ -3,6 +3,7 @@
     openads-reports fetch --all --refresh     every visible account, last 14 days, re-pulled
     openads-reports fetch --account UK        one account (id, country code or platform:id)
     openads-reports fetch --days 30
+    openads-reports snapshot --all            record today's bids, budgets and states; reports what changed since last time
 
 Each account's range ends on its own last complete day (its timezone decides), so a US
 account and an Indian one are not cut at the same date.
@@ -24,6 +25,7 @@ from openads.config import get_settings
 from openads.core.errors import OpenAdsError, ReportPendingError
 from openads.core.models import Account
 from openads.data.db import init_db, make_engine, make_session_factory
+from openads.data.history import snapshot_account
 from openads.mcp.sales_tools import _find_account
 from openads.providers.registry import create_provider
 
@@ -31,12 +33,8 @@ POLL_SECONDS = 60
 MAX_WAIT_MINUTES = 90
 
 
-async def fetch(account: str | None, days: int, refresh: bool, all_accounts: bool = False) -> int:
-    """Returns how many accounts could not be fetched."""
-    settings = get_settings()
-    engine = make_engine(settings.database_url)
-    init_db(engine)
-    provider = create_provider(settings, make_session_factory(engine))
+async def _targets(provider, settings, account: str | None, all_accounts: bool) -> list[Account]:
+    """The accounts a command is about: every visible one, or the one named (default account if none)."""
     visible = await provider.get_accounts()
     if all_accounts:
         targets: list[Account] = visible
@@ -47,6 +45,36 @@ async def fetch(account: str | None, days: int, refresh: bool, all_accounts: boo
         targets = [_find_account(visible, wanted)]
     if not targets:
         raise OpenAdsError("No accounts are visible. Check the platform settings and ALLOWED_ACCOUNTS.")
+    return targets
+
+
+async def snapshot(account: str | None, all_accounts: bool = False) -> int:
+    """Record today's snapshot for each account. Returns how many accounts failed."""
+    settings = get_settings()
+    engine = make_engine(settings.database_url)
+    init_db(engine)
+    session_factory = make_session_factory(engine)
+    provider = create_provider(settings, session_factory)
+    failed = 0
+    for a in await _targets(provider, settings, account, all_accounts):
+        try:
+            r = await snapshot_account(session_factory, provider, a.id)
+        except OpenAdsError as exc:
+            failed += 1
+            print(f"{a.id}: NOT recorded ({exc})")
+            continue
+        print(f"{a.id}: {r.campaigns} campaigns, {r.targets} targets, "
+              f"{r.new_events} change{'s' if r.new_events != 1 else ''} since the last snapshot")
+    return failed
+
+
+async def fetch(account: str | None, days: int, refresh: bool, all_accounts: bool = False) -> int:
+    """Returns how many accounts could not be fetched."""
+    settings = get_settings()
+    engine = make_engine(settings.database_url)
+    init_db(engine)
+    provider = create_provider(settings, make_session_factory(engine))
+    targets = await _targets(provider, settings, account, all_accounts)
 
     ranges = {}
     for a in targets:
@@ -128,9 +156,15 @@ def main(argv: list[str] | None = None) -> None:
     f.add_argument("--all", action="store_true", help="every visible account (respects ALLOWED_ACCOUNTS)")
     f.add_argument("--days", type=int, default=14, help="days ending on each account's last complete day (default 14, max 95)")
     f.add_argument("--refresh", action="store_true", help="re-pull days already cached")
+    sn = sub.add_parser("snapshot", help="record today's bids, budgets and states, and what changed since last time")
+    sn.add_argument("--account", help="account id, country code or platform:id; default DEFAULT_ACCOUNT_ID")
+    sn.add_argument("--all", action="store_true", help="every visible account (respects ALLOWED_ACCOUNTS)")
     args = parser.parse_args(argv)
     try:
-        failed = asyncio.run(fetch(args.account, args.days, args.refresh, args.all))
+        if args.command == "snapshot":
+            failed = asyncio.run(snapshot(args.account, args.all))
+        else:
+            failed = asyncio.run(fetch(args.account, args.days, args.refresh, args.all))
     except OpenAdsError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)
