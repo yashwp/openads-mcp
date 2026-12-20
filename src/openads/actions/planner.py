@@ -12,8 +12,10 @@ from openads.core.models import (
     Keyword,
     NegativeKeyword,
     PauseCampaign,
+    Target,
     UpdateBid,
     UpdateBudget,
+    UpdateTargetBid,
 )
 
 
@@ -28,6 +30,7 @@ class AccountState:
     campaigns: dict[str, Campaign]
     keywords: dict[str, Keyword]
     negatives: list[NegativeKeyword] = field(default_factory=list)
+    targets: dict[str, Target] = field(default_factory=dict)
 
     def negative_exists(self, campaign_id: str, text: str, match_type: str) -> bool:
         return any(
@@ -37,7 +40,11 @@ class AccountState:
 
 
 def _target(action: Action) -> str:
-    return action.keyword_id if isinstance(action, UpdateBid) else action.campaign_id
+    if isinstance(action, UpdateBid):
+        return action.keyword_id
+    if isinstance(action, UpdateTargetBid):
+        return action.target_id
+    return action.campaign_id
 
 
 def _plan_one(i: int, action: Action, state: AccountState, g: Guardrails) -> PlannedAction:
@@ -53,6 +60,19 @@ def _plan_one(i: int, action: Action, state: AccountState, g: Guardrails) -> Pla
         change = (action.new_bid - cur) / cur
         return out(
             f"Change bid on '{kw.text}' ({kw.match_type}) from {cur} to {action.new_bid} {cy} ({change:+.0%})",
+            f"{cur} {cy}", f"{action.new_bid} {cy}", g.check_bid(cur, action.new_bid),
+        )
+
+    if isinstance(action, UpdateTargetBid):
+        tgt = state.targets.get(action.target_id)
+        if tgt is None or tgt.bid is None:
+            problem = f"Target '{action.target_id}' not found." if tgt is None else "Target has no bid to change."
+            return out(f"Change bid on target {action.target_id}", violations=[problem])
+        cur, cy = tgt.bid.amount, tgt.bid.currency
+        name = state.campaigns[tgt.campaign_id].name if tgt.campaign_id in state.campaigns else tgt.campaign_id
+        change = (action.new_bid - cur) / cur
+        return out(
+            f"Change bid on target '{tgt.expression}' in '{name}' from {cur} to {action.new_bid} {cy} ({change:+.0%})",
             f"{cur} {cy}", f"{action.new_bid} {cy}", g.check_bid(cur, action.new_bid),
         )
 

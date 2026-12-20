@@ -23,6 +23,7 @@ from openads.core.models.actions import (
     PauseCampaign,
     UpdateBid,
     UpdateBudget,
+    UpdateTargetBid,
 )
 from openads.core.models.accounts import Account
 from openads.core.models.campaigns import (
@@ -66,6 +67,7 @@ __all__ = [
     "PauseCampaign",
     "UpdateBid",
     "UpdateBudget",
+    "UpdateTargetBid",
     "AUTO_KINDS",
     "AdvertisedProductPerformance",
     "BookFormat",

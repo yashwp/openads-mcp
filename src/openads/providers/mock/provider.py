@@ -240,6 +240,19 @@ class MockProvider(AdProvider):
         self._keywords[account_id][keyword_id] = updated
         return updated
 
+    async def update_target_bid(self, account_id: str, target_id: str, bid: Money) -> Target:
+        currency = self._currency(account_id)
+        targets = self._targets[account_id]
+        index = next((i for i, t in enumerate(targets) if t.id == target_id), None)
+        if index is None:
+            raise NotFoundError(f"Target '{target_id}' not found in '{account_id}'.")
+        if bid.currency != currency:
+            raise InvalidRequestError(f"Bid currency {bid.currency} does not match account currency {currency}.")
+        if bid.amount <= 0:
+            raise InvalidRequestError("Bid must be greater than zero.")
+        targets[index] = targets[index].model_copy(update={"bid": bid, "bid_is_default": False})
+        return targets[index]
+
     async def pause_campaign(self, account_id: str, campaign_id: str) -> Campaign:
         campaign = await self.get_campaign(account_id, campaign_id)
         if campaign.state == CampaignState.ARCHIVED:

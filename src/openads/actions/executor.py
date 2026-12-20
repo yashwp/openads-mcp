@@ -8,6 +8,7 @@ from openads.core.models import (
     PauseCampaign,
     UpdateBid,
     UpdateBudget,
+    UpdateTargetBid,
 )
 from openads.providers.base import AdProvider
 
@@ -19,6 +20,10 @@ async def apply(provider: AdProvider, account_id: str, action: Action, state: Ac
             currency = state.keywords[action.keyword_id].bid.currency
             kw = await provider.update_bid(account_id, action.keyword_id, Money(amount=action.new_bid, currency=currency))
             return f"{kw.bid.amount} {kw.bid.currency}"
+        case UpdateTargetBid():
+            currency = state.targets[action.target_id].bid.currency
+            tgt = await provider.update_target_bid(account_id, action.target_id, Money(amount=action.new_bid, currency=currency))
+            return f"{tgt.bid.amount} {tgt.bid.currency}"
         case PauseCampaign():
             campaign = await provider.pause_campaign(account_id, action.campaign_id)
             return campaign.state.value

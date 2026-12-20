@@ -20,7 +20,7 @@ from openads.actions.guardrails import Guardrails
 from openads.actions.models import ActionOutcome, ActionStatus, AuditEntry, ExecutionResult, Plan, PlannedAction
 from openads.actions.planner import AccountState, build_plan
 from openads.core.errors import InvalidRequestError, NotFoundError, OpenAdsError
-from openads.core.models import Action, ActionMode, AddNegativeKeyword, UpdateBid
+from openads.core.models import Action, ActionMode, AddNegativeKeyword, UpdateBid, UpdateTargetBid
 from openads.data.models import ActionPlanRow, AuditLogRow
 from openads.data.repositories import ActionPlanRepository, AuditLogRepository
 from openads.data.repositories.actions import as_utc
@@ -35,7 +35,11 @@ def _hash(token: str) -> str:
 
 
 def _target(action: Action) -> str:
-    return action.keyword_id if isinstance(action, UpdateBid) else action.campaign_id
+    if isinstance(action, UpdateBid):
+        return action.keyword_id
+    if isinstance(action, UpdateTargetBid):
+        return action.target_id
+    return action.campaign_id
 
 
 class ActionService:
@@ -63,10 +67,13 @@ class ActionService:
         keywords = {}
         if any(isinstance(a, UpdateBid) for a in actions):
             keywords = {k.id: k for k in await self.provider.get_keywords(account_id)}
+        targets = {}
+        if any(isinstance(a, UpdateTargetBid) for a in actions):
+            targets = {t.id: t for t in await self.provider.get_targets(account_id)}
         negatives = []
         if any(isinstance(a, AddNegativeKeyword) for a in actions):
             negatives = await self.provider.get_negative_keywords(account_id)
-        return AccountState(campaigns=campaigns, keywords=keywords, negatives=negatives)
+        return AccountState(campaigns=campaigns, keywords=keywords, negatives=negatives, targets=targets)
 
     def _applied_today(self, account_id: str) -> int:
         midnight = self.now().replace(hour=0, minute=0, second=0, microsecond=0)

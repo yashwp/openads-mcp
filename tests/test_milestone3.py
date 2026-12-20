@@ -161,17 +161,6 @@ async def test_pause_campaign():
     assert (await mock.get_campaign("mock-us", "cmp-1001")).state == CampaignState.PAUSED
 
 
-# Amazon stub ---------------------------------------------------------------
-
-
-async def test_amazon_writes_explain_themselves(amazon_env):
-    """Amazon reads are live since Milestone 6.5; writes stay off and say so, without any network call."""
-    from openads.providers.amazon.settings import AmazonSettings, load
-
-    with pytest.raises(ProviderNotAvailableError, match="not enabled"):
-        await AmazonProvider(load(AmazonSettings)).pause_campaign("US", "123")
-
-
 # MCP tools -----------------------------------------------------------------
 
 

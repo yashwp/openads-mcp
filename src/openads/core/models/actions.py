@@ -32,6 +32,17 @@ class UpdateBid(_ActionBase):
     new_bid: Decimal = Field(gt=0, description="New bid in the account currency.")
 
 
+class UpdateTargetBid(_ActionBase):
+    """Change the bid of an auto or product target (close match, loose match, substitutes, complements, ASIN).
+
+    Auto campaigns have targets, not keywords. A target on its ad group's default bid gets its own bid.
+    """
+
+    type: Literal["update_target_bid"] = "update_target_bid"
+    target_id: str
+    new_bid: Decimal = Field(gt=0, description="New bid in the account currency.")
+
+
 class PauseCampaign(_ActionBase):
     type: Literal["pause_campaign"] = "pause_campaign"
     campaign_id: str
@@ -51,4 +62,6 @@ class UpdateBudget(_ActionBase):
     new_daily_budget: Decimal = Field(gt=0, description="New daily budget in the account currency.")
 
 
-Action = Annotated[UpdateBid | PauseCampaign | AddNegativeKeyword | UpdateBudget, Field(discriminator="type")]
+Action = Annotated[
+    UpdateBid | UpdateTargetBid | PauseCampaign | AddNegativeKeyword | UpdateBudget, Field(discriminator="type")
+]

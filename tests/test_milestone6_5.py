@@ -14,7 +14,7 @@ import pytest
 from fastmcp import Client
 
 from openads.analytics.daily import build_day_comparison
-from openads.core.errors import InvalidRequestError, NotFoundError, ProviderNotAvailableError, ReportPendingError
+from openads.core.errors import InvalidRequestError, NotFoundError, ReportPendingError
 from openads.core.models import BiddingStrategy, Placement, TargetingType, TargetKind
 from openads.data.repositories.reports import ReportStore
 from openads.providers.amazon import AmazonProvider
@@ -343,11 +343,6 @@ def test_chunks_split_long_and_gapped_ranges():
     days = [date(2026, 9, 1) + timedelta(n) for n in range(40)] + [date(2026, 11, 1)]
     assert chunks(days) == [(date(2026, 9, 1), date(2026, 10, 1)), (date(2026, 10, 2), date(2026, 10, 10)),
                             (date(2026, 11, 1), date(2026, 11, 1))]
-
-
-async def test_amazon_writes_still_off(amazon):
-    with pytest.raises(ProviderNotAvailableError, match="not enabled"):
-        await amazon.pause_campaign("US", "c-auto")
 
 
 # Mock and tools ------------------------------------------------------------------

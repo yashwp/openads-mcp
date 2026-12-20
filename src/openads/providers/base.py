@@ -154,6 +154,13 @@ class AdProvider(ABC):
     async def update_bid(self, account_id: str, keyword_id: str, bid: Money) -> Keyword:
         """Set a keyword's bid. Returns the updated keyword."""
 
+    async def update_target_bid(self, account_id: str, target_id: str, bid: Money) -> Target:
+        """Set the bid of an auto or product target. Returns the updated target.
+
+        Not abstract: a platform without targets (or without writes yet) keeps working and says so.
+        """
+        raise ProviderNotAvailableError(f"{self.name.value} cannot change target bids in this version.")
+
     @abstractmethod
     async def pause_campaign(self, account_id: str, campaign_id: str) -> Campaign:
         """Pause a campaign. Returns the updated campaign."""

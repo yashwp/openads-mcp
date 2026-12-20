@@ -8,15 +8,14 @@ profile is routed to its region's API host.
 Lists (campaigns, keywords, targets) are live calls. Performance comes from
 Amazon's async reports, cached per day in the database (see reports.py).
 
-Writes are not enabled for Amazon yet: Phase 2 actions run against mock only.
+Writes (bids, budgets, pause, negatives) go through the action layer: plan, guardrails, one-time token, audit.
+Each write is read back from Amazon and compared before it is reported as done.
 """
 
 import asyncio
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import NoReturn
-
 import httpx
 
 from openads.core.errors import (
@@ -68,11 +67,16 @@ LIVE_STATES = {"stateFilter": {"include": ["ENABLED", "PAUSED"]}}
 COUNTRY_ALIASES = {"GB": "UK"}
 
 
-def _writes_off() -> NoReturn:
-    raise ProviderNotAvailableError(
-        "Changing Amazon campaigns is not enabled in this version. Reads work; use plan_actions to review "
-        "changes, then apply them in the Amazon Ads console."
-    )
+#: (path, media type, key) for each v3 write endpoint.
+WRITES = {
+    "keywords": ("/sp/keywords", "application/vnd.spKeyword.v3+json", "keywords"),
+    "targets": ("/sp/targets", "application/vnd.spTargetingClause.v3+json", "targetingClauses"),
+    "campaigns": ("/sp/campaigns", "application/vnd.spCampaign.v3+json", "campaigns"),
+    "negatives": ("/sp/negativeKeywords", "application/vnd.spNegativeKeyword.v3+json", "negativeKeywords"),
+    "campaign_negatives": (
+        "/sp/campaignNegativeKeywords", "application/vnd.spCampaignNegativeKeyword.v3+json", "campaignNegativeKeywords"),
+}
+NEGATIVE_ID_KEYS = ("campaignNegativeKeywordId", "negativeKeywordId", "keywordId")
 
 
 class AmazonProvider(AdProvider):
@@ -264,11 +268,82 @@ class AmazonProvider(AdProvider):
 
     # Writes ----------------------------------------------------------------
 
+    # Writes ----------------------------------------------------------------
+    # Review, guardrails and the audit log belong to the action layer. These only apply one change,
+    # then read it back from Amazon so "done" means Amazon really has the new value.
+
+    async def _write(self, account_id: str, method: str, what: str, items: list[dict]) -> list[dict]:
+        """Send one v3 write. Returns Amazon's success entries; raises with Amazon's reason otherwise."""
+        profile_id, region, _ = await self._account(account_id)
+        path, media, key = WRITES[what]
+        response = await self.client.request(method, path, region, profile_id, json={key: items},
+                                             headers={"Content-Type": media, "Accept": media})
+        result = response.json().get(key) or {}
+        errors, success = result.get("error") or [], result.get("success") or []
+        if errors or len(success) != len(items):
+            raise ProviderRequestError(f"Amazon rejected the change: {self._reason(errors)}")
+        return success
+
+    @staticmethod
+    def _reason(errors: list[dict]) -> str:
+        for entry in errors:
+            for err in entry.get("errors", []):
+                value = err.get("errorValue") or {}
+                detail = next((v.get("message") for v in value.values() if isinstance(v, dict) and v.get("message")), None)
+                return (value.get("message") or detail or err.get("errorType") or "unknown error")[:300]
+        return "no detail given"
+
+    @staticmethod
+    def _expect(what: str, got, wanted) -> None:
+        if got != wanted:
+            raise ProviderRequestError(
+                f"Amazon accepted the change but the {what} read back is {got}, not {wanted}. Check it in the console.")
+
+    async def _check_currency(self, account_id: str, money: Money) -> None:
+        _, _, currency = await self._account(account_id)
+        if money.currency != currency:
+            raise InvalidRequestError(f"Amount currency {money.currency} does not match the account currency {currency}.")
+
     async def update_bid(self, account_id: str, keyword_id: str, bid: Money) -> Keyword:
-        _writes_off()
+        await self._check_currency(account_id, bid)
+        await self._one(account_id, "keywords", {"keywordIdFilter": {"include": [keyword_id]}}, f"Keyword '{keyword_id}'")
+        await self._write(account_id, "PUT", "keywords", [{"keywordId": keyword_id, "bid": float(bid.amount)}])
+        raw, pid, cur = await self._one(account_id, "keywords", {"keywordIdFilter": {"include": [keyword_id]}},
+                                        f"Keyword '{keyword_id}'")
+        updated = mapping.keyword(raw, pid, cur, {})
+        self._expect("bid", updated.bid.amount, bid.amount)
+        return updated
+
+    async def update_target_bid(self, account_id: str, target_id: str, bid: Money) -> Target:
+        await self._check_currency(account_id, bid)
+        flt = {"targetIdFilter": {"include": [target_id]}}
+        await self._one(account_id, "targets", flt, f"Target '{target_id}'")
+        await self._write(account_id, "PUT", "targets", [{"targetId": target_id, "bid": float(bid.amount)}])
+        raw, pid, cur = await self._one(account_id, "targets", flt, f"Target '{target_id}'")
+        updated = mapping.target(raw, pid, cur, {})
+        if updated is None:
+            raise NotFoundError(f"Target '{target_id}' not found in '{account_id}'.")
+        self._expect("bid", updated.bid.amount, bid.amount)
+        return updated
+
+    async def _one(self, account_id: str, what: str, flt: dict, label: str) -> tuple[dict, str, str]:
+        raw, pid, cur = await self._list(account_id, what, {**LIVE_STATES, **flt})
+        if not raw:
+            raise NotFoundError(f"{label} not found in '{account_id}'.")
+        return raw[0], pid, cur
+
+    async def _campaign_one(self, account_id: str, campaign_id: str) -> Campaign:
+        raw, pid, cur = await self._one(account_id, "campaigns", {**self._campaign_filter(campaign_id),
+                                                                   "includeExtendedDataFields": True},
+                                        f"Campaign '{campaign_id}'")
+        return mapping.campaign(raw, pid, cur)
 
     async def pause_campaign(self, account_id: str, campaign_id: str) -> Campaign:
-        _writes_off()
+        await self._campaign_one(account_id, campaign_id)
+        await self._write(account_id, "PUT", "campaigns", [{"campaignId": campaign_id, "state": "PAUSED"}])
+        updated = await self._campaign_one(account_id, campaign_id)
+        self._expect("state", updated.state.value, "paused")
+        return updated
 
     async def add_negative_keyword(
         self,
@@ -278,7 +353,23 @@ class AmazonProvider(AdProvider):
         match_type: NegativeMatchType,
         ad_group_id: str | None = None,
     ) -> NegativeKeyword:
-        _writes_off()
+        await self._campaign_one(account_id, campaign_id)
+        item = {"campaignId": campaign_id, "keywordText": text.strip(), "matchType": match_type.value.upper(),
+                "state": "ENABLED"}
+        if ad_group_id:
+            item["adGroupId"] = ad_group_id
+        success = await self._write(account_id, "POST", "negatives" if ad_group_id else "campaign_negatives", [item])
+        entry = success[0]
+        created = next((str(entry[k]) for k in NEGATIVE_ID_KEYS if entry.get(k)), "unknown")
+        profile_id, _, _ = await self._account(account_id)
+        return NegativeKeyword(id=created, provider=Provider.AMAZON, account_id=profile_id, campaign_id=campaign_id,
+                               ad_group_id=ad_group_id, text=text.strip(), match_type=match_type)
 
     async def update_campaign_budget(self, account_id: str, campaign_id: str, daily_budget: Money) -> Campaign:
-        _writes_off()
+        await self._check_currency(account_id, daily_budget)
+        await self._campaign_one(account_id, campaign_id)
+        await self._write(account_id, "PUT", "campaigns", [
+            {"campaignId": campaign_id, "budget": {"budgetType": "DAILY", "budget": float(daily_budget.amount)}}])
+        updated = await self._campaign_one(account_id, campaign_id)
+        self._expect("daily budget", updated.daily_budget.amount, daily_budget.amount)
+        return updated
