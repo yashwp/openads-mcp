@@ -39,6 +39,8 @@ READ_TOOLS = sorted([
     "get_daily_report",
     # Exact rows for the Parallel Tree dashboard: month, daily, per book.
     "get_dashboard_numbers",
+    # Turns the daily report's bid actions into checked plans. Applies nothing.
+    "propose_changes",
 ])
 
 

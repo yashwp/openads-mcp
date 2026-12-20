@@ -140,6 +140,14 @@ class Settings(BaseSettings):
         parse_break_even(v)
         return v
 
+    #: Allow changes (EXECUTION_ENABLED) over http. Off by default: remote access is read-only unless this is on.
+    #: Remote changes use tighter limits than local ones; see the remote_* settings.
+    mcp_allow_remote_writes: bool = False
+    #: Limits for changes made over http. Never looser than the ordinary limits.
+    remote_max_bid_change: Decimal = Field(default=Decimal("0.20"), gt=0, le=1)
+    remote_max_budget_multiplier: Decimal = Field(default=Decimal("1.5"), ge=1, le=10)
+    remote_max_actions_per_day: int = Field(default=10, ge=1, le=1000)
+
     #: Public hostname the tunnel serves, for example "ads.example.com". Requests for any other Host are refused.
     mcp_public_host: str | None = None
 

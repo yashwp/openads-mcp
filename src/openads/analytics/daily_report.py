@@ -127,6 +127,8 @@ class ActionPoint(BaseModel):
     #: The keyword or target to change. None for a book-page audit.
     target: str | None = None
     target_id: str | None = None
+    #: Whether `target_id` is a keyword or a target (auto group, ASIN). None for a book-page audit.
+    target_type: Literal["keyword", "target"] | None = None
     #: "bid" or "book page".
     field: str
     old: str | None = None
@@ -199,7 +201,8 @@ def _bid_action(c: CampaignInput, usd: Decimal, kind: str, acos: Decimal, be: De
         new = target.bid + BID_STEP
         reason = f"ACoS {acos:.0%} is under break-even {be:.0%}. Raise the bid by 0.05."
     return ActionPoint(campaign=c.name, campaign_id=c.campaign_id, account_id=c.account_id, target=target.text,
-                       target_id=target.target_id, field="bid", old=money_text(target.bid), new=money_text(new),
+                       target_id=target.target_id,
+                       target_type="keyword" if target.kind == "keyword" else "target", field="bid", old=money_text(target.bid), new=money_text(new),
                        currency=c.currency, reason=reason, waste=waste)
 
 

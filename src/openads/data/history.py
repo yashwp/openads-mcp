@@ -5,7 +5,7 @@ when something changed. It finds out by comparing each snapshot with the one bef
 That makes "one bid change per campaign every 3 days" checkable, and it lets a report
 say what was changed last week.
 
-A change is dated by the day it was first seen. If snapshots are taken daily that is at
+A change is dated by the day it was first seen. A second snapshot on the same day compares with the first. If snapshots are taken daily that is at
 most one day late, which is the safe side for "days since the last change".
 New campaigns and new keywords are not changes: the first snapshot of anything is its baseline.
 """
@@ -15,7 +15,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from openads.core.models import CampaignChanges, ChangeEvent, Keyword, Target
@@ -32,7 +32,7 @@ class SnapshotResult(BaseModel):
     snapshot_date: date
     campaigns: int
     targets: int
-    #: Changes found against the previous snapshot (recomputed, not added, when run again the same day).
+    #: Changes found in this run, against the latest earlier snapshot (the first one of the day: yesterday's).
     new_events: int
 
 
@@ -53,9 +53,14 @@ def _target_rows(targets: list[Target], keywords: list[Keyword]) -> list[dict]:
     return rows
 
 
-def _previous_day(session: Session, model, account_id: str, before: date) -> date | None:
+def _baseline_day(session: Session, model, account_id: str, day: date) -> date | None:
+    """The snapshot to compare against: the latest on or before `day`.
+
+    Normally yesterday's. A second snapshot on the same day compares against the first, so a change made
+    after the morning snapshot (for example one applied from here) is recorded and not lost.
+    """
     return session.scalar(
-        select(func.max(model.snapshot_date)).where(model.account_id == account_id, model.snapshot_date < before)
+        select(func.max(model.snapshot_date)).where(model.account_id == account_id, model.snapshot_date <= day)
     )
 
 
@@ -87,12 +92,12 @@ async def snapshot_account(
 
     with session_factory.begin() as session:
         # Read the previous snapshots before today's are written.
-        prev_campaign_day = _previous_day(session, CampaignSnapshot, account_id, day)
+        prev_campaign_day = _baseline_day(session, CampaignSnapshot, account_id, day)
         prev_campaigns = {}
         if prev_campaign_day:
             prev_campaigns = {r.campaign_id: r for r in session.scalars(select(CampaignSnapshot).where(
                 CampaignSnapshot.account_id == account_id, CampaignSnapshot.snapshot_date == prev_campaign_day))}
-        prev_target_day = _previous_day(session, TargetSnapshot, account_id, day)
+        prev_target_day = _baseline_day(session, TargetSnapshot, account_id, day)
         prev_targets = {}
         if prev_target_day:
             prev_targets = {r.target_id: r for r in session.scalars(select(TargetSnapshot).where(
@@ -131,9 +136,6 @@ async def snapshot_account(
                         "bid_currency", "bid_is_default"):
                 setattr(row, key, t[key])
 
-        # Running again the same day recomputes that day's events instead of adding to them.
-        session.execute(delete(ChangeEventRow).where(
-            ChangeEventRow.account_id == account_id, ChangeEventRow.detected_on == day))
         session.add_all(events)
 
     return SnapshotResult(account_id=account_id, snapshot_date=day, campaigns=len(campaigns),

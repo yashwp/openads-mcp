@@ -4,9 +4,14 @@ execute_plan is not registered at all unless EXECUTION_ENABLED=true, so a
 server in its default state has no tool that can change an ad account.
 """
 
+import logging
+
 from fastmcp import FastMCP
 
 from openads.actions import ActionService, AuditEntry, ExecutionResult, Guardrails, Plan
+from openads.actions.followup import timeline_note
+from openads.actions.models import ActionStatus
+from openads.data.history import snapshot_account
 from openads.core.models import Action, ActionMode, NegativeKeyword
 
 
@@ -81,4 +86,15 @@ def register_action_tools(mcp: FastMCP, deps) -> None:
             plan_id: From plan_actions.
             confirmation_token: From the same plan_actions result.
         """
-        return await _call(service.execute(plan_id, confirmation_token))
+        result = await _call(service.execute(plan_id, confirmation_token))
+        if not any(o.status == ActionStatus.APPLIED for o in result.outcomes):
+            return result
+        # Record the new values now, so "days since the last change" counts from today. Never fails the execution.
+        refreshed = False
+        try:
+            await snapshot_account(deps.session_factory, deps.provider, result.account_id)
+            refreshed = True
+        except Exception:  # noqa: BLE001 - the changes are already applied and audited
+            logging.getLogger("openads.calls").warning("history refresh after execute_plan failed", exc_info=True)
+        return result.model_copy(update={"history_refreshed": refreshed,
+                                         "timeline_note": timeline_note(result, deps.today())})

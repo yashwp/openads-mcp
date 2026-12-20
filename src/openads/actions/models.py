@@ -66,6 +66,10 @@ class ExecutionResult(BaseModel):
     account_id: str
     status: str  # executed, partial, rejected
     outcomes: list[ActionOutcome]
+    #: True when the change history was refreshed right after, so the 3-day rule sees these changes.
+    history_refreshed: bool = False
+    #: One line for the dashboard timeline. None when nothing was applied.
+    timeline_note: str | None = None
 
 
 class AuditEntry(BaseModel):

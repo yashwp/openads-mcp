@@ -4,6 +4,8 @@ No test opens a real port or touches the network: Starlette's TestClient calls
 the app directly.
 """
 
+from decimal import Decimal
+
 import pytest
 from pydantic import SecretStr
 from starlette.applications import Starlette
@@ -108,3 +110,58 @@ def test_real_server_answers_only_with_the_token(tmp_path):
         ok = client.post("/mcp", json=init, headers={**accept, "Authorization": f"Bearer {TOKEN}"})
         assert ok.status_code == 200
         assert "OpenAds MCP" in ok.text
+
+
+# Remote writes: an explicit second switch, and tighter limits than on the local machine
+
+def test_remote_writes_need_their_own_switch(tmp_path):
+    s = _settings(tmp_path, mcp_transport="http", mcp_token=SecretStr(TOKEN), execution_enabled=True)
+    with pytest.raises(ConfigurationError, match="MCP_ALLOW_REMOTE_WRITES"):
+        http_run_options(s)
+
+
+def test_remote_writes_start_when_both_switches_are_on(tmp_path):
+    s = _settings(tmp_path, mcp_transport="http", mcp_token=SecretStr(TOKEN), execution_enabled=True,
+                  mcp_allow_remote_writes=True)
+    assert http_run_options(s)["transport"] == "http"
+
+
+def test_the_remote_switch_alone_changes_nothing(tmp_path):
+    s = _settings(tmp_path, mcp_transport="http", mcp_token=SecretStr(TOKEN), mcp_allow_remote_writes=True)
+    assert http_run_options(s)["transport"] == "http"
+    assert s.execution_enabled is False
+
+
+def test_remote_guardrails_are_tighter_than_local_ones(tmp_path):
+    from openads.actions import Guardrails
+
+    local = Guardrails.from_settings(_settings(tmp_path))
+    remote = Guardrails.from_settings(_settings(tmp_path, mcp_transport="http"))
+    assert (local.max_bid_change, local.max_actions_per_day) == (Decimal("0.30"), 50)
+    assert (remote.max_bid_change, remote.max_actions_per_day) == (Decimal("0.20"), 10)
+    assert remote.max_budget_multiplier == Decimal("1.5")
+
+
+def test_remote_limits_never_loosen_a_stricter_local_setting(tmp_path):
+    from openads.actions import Guardrails
+
+    g = Guardrails.from_settings(_settings(tmp_path, mcp_transport="http", max_bid_change=Decimal("0.10"),
+                                           max_actions_per_day=3))
+    assert (g.max_bid_change, g.max_actions_per_day) == (Decimal("0.10"), 3)
+
+
+async def test_a_remote_server_with_writes_applies_the_tighter_limits(tmp_path):
+    from fastmcp import Client
+
+    from openads.core.models import ActionMode  # noqa: F401  (documents the mode the plan runs in)
+
+    s = _settings(tmp_path, mcp_transport="http", mcp_token=SecretStr(TOKEN), execution_enabled=True,
+                  mcp_allow_remote_writes=True)
+    async with Client(create_server(s)) as client:
+        assert "execute_plan" in {t.name for t in await client.list_tools()}
+        # tgt-1101 is at 0.45: 0.55 is +22%, over the remote 20% limit; 0.50 is +11%.
+        over = (await client.call_tool("plan_actions", {"actions": [
+            {"type": "update_target_bid", "target_id": "tgt-1101", "new_bid": "0.55"}], "account_id": "mock-us"})).data
+        ok = (await client.call_tool("plan_actions", {"actions": [
+            {"type": "update_target_bid", "target_id": "tgt-1101", "new_bid": "0.50"}], "account_id": "mock-us"})).data
+        assert over.actions[0].allowed is False and ok.actions[0].allowed is True

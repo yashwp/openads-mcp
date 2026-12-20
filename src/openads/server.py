@@ -82,18 +82,18 @@ def create_server(settings: Settings | None = None, provider: AdProvider | None 
 def http_run_options(settings: Settings) -> dict:
     """Arguments for serving over http, or ConfigurationError when the setup is unsafe.
 
-    http means a network port, so three things are required: a long secret,
-    writes switched off, and a Host allow-list that includes the public name.
+    http means a network port, so three things are required: a long secret, writes off unless
+    MCP_ALLOW_REMOTE_WRITES is also on, and a Host allow-list that includes the public name.
     """
     token = settings.mcp_token.get_secret_value().strip() if settings.mcp_token else ""
     if len(token) < MIN_TOKEN_LENGTH:
         raise ConfigurationError(
             f"MCP_TOKEN must be set to a secret of at least {MIN_TOKEN_LENGTH} characters when MCP_TRANSPORT=http."
         )
-    if settings.execution_enabled:
+    if settings.execution_enabled and not settings.mcp_allow_remote_writes:
         raise ConfigurationError(
-            "EXECUTION_ENABLED=true is not allowed with MCP_TRANSPORT=http. "
-            "Remote access is read-only; use Claude Desktop or Claude Code to apply changes."
+            "EXECUTION_ENABLED=true needs MCP_ALLOW_REMOTE_WRITES=true as well when MCP_TRANSPORT=http. "
+            "Remote access is read-only unless you switch both on; changes then use the tighter remote limits."
         )
     hosts = ["127.0.0.1", "localhost", f"127.0.0.1:{settings.mcp_port}", f"localhost:{settings.mcp_port}"]
     if settings.mcp_public_host:
@@ -136,7 +136,8 @@ def main() -> None:
     startup = logging.getLogger("openads.server")
     startup.info("OpenAds MCP %s, log file: %s", "http on %s:%s" % (settings.mcp_host, settings.mcp_port) if options else "stdio", log_file or "none")
     if options:
-        startup.info("public host: %s, writes: off", settings.mcp_public_host or "(none set)")
+        startup.info("public host: %s, writes: %s", settings.mcp_public_host or "(none set)",
+                     "ON with remote limits" if settings.execution_enabled else "off")
         server.run(**options)
     else:
         server.run(transport="stdio", show_banner=False)

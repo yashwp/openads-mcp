@@ -12,6 +12,8 @@ from openads.analytics.dashboard_numbers import (
     parse_book_names,
 )
 from openads.analytics.daily_report import DailyReport, ReportInputs, build_daily_report, parse_break_even, parse_rates
+from openads.actions import ActionService, Guardrails
+from openads.analytics.proposals import Proposal, plan_points
 from openads.mcp.ads_data import gather_ads
 from openads.mcp.sales_tools import import_new_sales_files, latest_sales_day, royalty_dashboard
 
@@ -32,6 +34,17 @@ def register_report_tools(mcp: FastMCP, deps) -> None:
         first = today.replace(day=1)
         dash = await asyncio.to_thread(royalty_dashboard, deps.session_factory, first, max(through, first), today)
         return through, dash
+
+    async def build_report(account_id: str | None) -> DailyReport:
+        today = deps.today()
+        through, dash = await month_royalties(today)
+        ads = await gather_ads(deps, account_id, today.replace(day=1))
+        return build_daily_report(ReportInputs(
+            today=today, royalties=dash.royalties if dash else [], royalty_orders=dash.orders if dash else 0,
+            royalty_through=through, ads_through=ads.through, campaigns=ads.campaigns, goal=settings.royalty_goal,
+            usd_inr=settings.usd_inr, fx=parse_rates(settings.fx_to_usd),
+            break_even=parse_break_even(settings.book_break_even), pending_accounts=ads.pending,
+            failed_accounts=ads.failed))
 
     @mcp.tool
     async def get_daily_report(account_id: str | None = None) -> DailyReport:
@@ -56,18 +69,7 @@ def register_report_tools(mcp: FastMCP, deps) -> None:
         Args:
             account_id: Limit to one account. Omit for every account.
         """
-        async def work() -> DailyReport:
-            today = deps.today()
-            through, dash = await month_royalties(today)
-            ads = await gather_ads(deps, account_id, today.replace(day=1))
-            return build_daily_report(ReportInputs(
-                today=today, royalties=dash.royalties if dash else [], royalty_orders=dash.orders if dash else 0,
-                royalty_through=through, ads_through=ads.through, campaigns=ads.campaigns, goal=settings.royalty_goal,
-                usd_inr=settings.usd_inr, fx=parse_rates(settings.fx_to_usd),
-                break_even=parse_break_even(settings.book_break_even), pending_accounts=ads.pending,
-                failed_accounts=ads.failed))
-
-        return await _call(work())
+        return await _call(build_report(account_id))
 
     @mcp.tool
     async def get_dashboard_numbers(account_id: str | None = None) -> DashboardNumbers:
@@ -101,5 +103,30 @@ def register_report_tools(mcp: FastMCP, deps) -> None:
             if extra:
                 result = result.model_copy(update={"checks_ok": False, "notes": [*extra, *result.notes]})
             return result
+
+        return await _call(work())
+
+    service = ActionService(deps.provider, deps.session_factory, Guardrails.from_settings(settings),
+                            settings.execution_enabled)
+
+    @mcp.tool
+    async def propose_changes(account_id: str | None = None) -> Proposal:
+        """Turn today's daily report into changes ready for the user to approve. Applies nothing.
+
+        Takes the report's bid actions (lower a losing campaign's highest bid, raise a winner's close-match
+        bid, in 0.05 steps) and checks them against the live account and the guardrails. Each account gets
+        one plan with a one-time confirmation token. A change is left out, and listed under `blocked`, if it
+        breaks a guardrail or if the bid has moved since the report was made. Book-page audits are listed
+        under `audits`: nothing to apply.
+
+        Show the user every change (campaign, target, old to new) and anything blocked. Apply nothing until
+        they say yes in this conversation. Then call execute_plan for each approved plan.
+
+        Args:
+            account_id: Limit to one account. Omit for every account.
+        """
+        async def work() -> Proposal:
+            report = await build_report(account_id)
+            return await plan_points(service, report.actions)
 
         return await _call(work())

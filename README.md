@@ -171,7 +171,7 @@ person sees depends only on the logins made on their computer.
 Whoever uses the laptop can read `~/.openads/.env`. It is their file. Put only their
 company's credentials there.
 
-### Claude on the web and phone (remote connector, one person, read-only)
+### Claude on the web and phone (remote connector, one person)
 
 Claude web and mobile cannot start a program on your computer. They call a public
 HTTPS address instead. The server can serve that address from your own PC, and a free
@@ -187,9 +187,23 @@ Settings (`MCP_TOKEN` and `MCP_PUBLIC_HOST` can live in your `.env`; `MCP_TRANSP
 | `MCP_TOKEN` | Secret of 32+ characters. Every request must carry it |
 | `MCP_PUBLIC_HOST` | The tunnel hostname, for example `ads.example.com`. Other Host names are refused |
 | `MCP_PORT` | Local port, default 8765. `MCP_HOST` stays `127.0.0.1` |
+| `MCP_ALLOW_REMOTE_WRITES` | Default off. Needed, together with `EXECUTION_ENABLED=true`, to apply changes over http |
 
-The server refuses to start in http mode with a short token, or with `EXECUTION_ENABLED=true`.
-Remote mode is read-only: apply changes from Claude Desktop or Claude Code on the PC.
+The server refuses to start in http mode with a short token, or with `EXECUTION_ENABLED=true` unless
+`MCP_ALLOW_REMOTE_WRITES=true` is also set. Remote mode is read-only by default.
+
+**Applying changes over the connector (off by default).** With both switches on, approving in chat is the
+only gate: anything that tricks the chat (a poisoned web page or file) could ask for a change, and a token
+holder can call the tools directly. So remote changes get tighter limits than local ones, and the usual
+limits still apply on top (plan token, 15 minute expiry, audit log):
+
+| Remote limit | Default | Setting |
+|---|---|---|
+| Bid change per action | 20% | `REMOTE_MAX_BID_CHANGE` |
+| Budget increase per action | 1.5x | `REMOTE_MAX_BUDGET_MULTIPLIER` |
+| Applied actions per account per day | 10 | `REMOTE_MAX_ACTIONS_PER_DAY` |
+
+These are never looser than the ordinary limits. Keep the token private; if it leaks, make a new one.
 The token goes in the connector's request header (`Authorization: Bearer <token>` or
 `X-API-Key: <token>`). If the form has no header field, put it in the URL path:
 `https://<host>/<token>/mcp`. Request lines are never logged, since the path can hold the token.
@@ -324,6 +338,12 @@ execute_plan(id, token)-> re-checks against live state, applies in order, stops 
 | Minimum bid / daily budget | 0.02 / 1.00 | `MIN_BID`, `MIN_DAILY_BUDGET` |
 | Plan lifetime | 15 min | `PLAN_TTL_MINUTES=15` |
 | Execute tool exists | no | `EXECUTION_ENABLED=false` |
+
+Changes Amazon supports: keyword bids, target bids (auto groups and ASINs), daily budgets, pausing a
+campaign, and negative keywords (campaign or ad group level). Each is read back from Amazon after the write,
+and reported as failed if Amazon's value differs. `propose_changes` turns the daily report's bid actions into
+plans, leaving out any that break a guardrail or whose bid moved since the report. After `execute_plan` the
+change history is refreshed (so the 3-day rule counts from today) and a timeline line is returned for the dashboard.
 
 Also refused: duplicate targets in one plan, negatives that already exist, pausing a
 campaign that is not enabled. The token is single use and stored only as a SHA-256 hash.

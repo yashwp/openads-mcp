@@ -19,10 +19,14 @@ class Guardrails(BaseModel):
 
     @classmethod
     def from_settings(cls, s: Settings) -> "Guardrails":
+        # Changes made through the remote connector get tighter limits, and never looser than the local ones.
+        remote = s.mcp_transport == "http"
         return cls(
-            max_bid_change=s.max_bid_change,
-            max_budget_multiplier=s.max_budget_multiplier,
-            max_actions_per_day=s.max_actions_per_day,
+            max_bid_change=min(s.max_bid_change, s.remote_max_bid_change) if remote else s.max_bid_change,
+            max_budget_multiplier=(min(s.max_budget_multiplier, s.remote_max_budget_multiplier)
+                                   if remote else s.max_budget_multiplier),
+            max_actions_per_day=(min(s.max_actions_per_day, s.remote_max_actions_per_day)
+                                 if remote else s.max_actions_per_day),
             min_bid=s.min_bid,
             min_daily_budget=s.min_daily_budget,
             plan_ttl_minutes=s.plan_ttl_minutes,

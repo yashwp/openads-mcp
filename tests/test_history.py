@@ -152,7 +152,21 @@ async def test_running_twice_on_the_same_day_does_not_duplicate_events(session_f
     await snap(session_factory, p, D2)
     again = await snap(session_factory, p, D2)
     assert len(store.events(ACCOUNT, since=D1)) == 1
-    assert again.new_events == 1  # still the one change seen that day, not zero and not two
+    assert again.new_events == 0
+
+
+async def test_a_change_made_after_the_days_first_snapshot_is_still_detected(session_factory, store):
+    """Applied from here at 12:30, after the 10:30 snapshot: the next snapshot must not lose it."""
+    p = FakeProvider([campaign()], [target(bid="0.70")])
+    await snap(session_factory, p, D1)
+    await snap(session_factory, p, D2)               # the morning snapshot
+    p.targets = [target(bid="0.75")]                  # a change later the same day
+    result = await snap(session_factory, p, D2)       # the snapshot right after it
+    [e] = store.events(ACCOUNT, since=D1)
+    assert result.new_events == 1
+    assert (e.old_value, e.new_value, e.detected_on, e.previous_snapshot_on) == ("0.70", "0.75", D2, D2)
+    again = await snap(session_factory, p, D3)        # the next day sees nothing new
+    assert again.new_events == 0 and len(store.events(ACCOUNT, since=D1)) == 1
 
 
 async def test_the_comparison_uses_the_latest_earlier_snapshot(session_factory, store):
