@@ -37,6 +37,8 @@ READ_TOOLS = sorted([
     "track_changes", "get_recent_changes",
     # One-call daily report: totals in dollars, pace, verdicts against break-even, at most 7 actions.
     "get_daily_report",
+    # Exact rows for the Parallel Tree dashboard: month, daily, per book.
+    "get_dashboard_numbers",
 ])
 
 

@@ -22,6 +22,7 @@ Nothing changes an ad account: plans and dry runs only, and Google and Meta are 
 |---|---|
 | `get_daily_brief` | **The daily answer.** Every account: its own last complete day (by its timezone) vs the day before, delivery alerts, wasted spend, negatives, keywords to add, bid and budget changes, plus KDP royalties. Returns a ready to-do list |
 | `get_daily_report` | **The short daily report.** One verdict line; month-to-date royalties, ad spend and net in dollars (and rupees), pace against the goal; best 3 and worst 5 campaigns judged against each book's break-even ACoS; at most 7 actions, biggest money first. Applies the 0.05-step and 3-day rules. Suggestions only |
+| `get_dashboard_numbers` | The exact rows for the Parallel Tree KDP dashboard: month row, today's month-to-date row, one row per book (adding up to the month row). Upload as they are |
 | `track_changes` | Takes today's snapshot of every campaign budget, state and keyword or target bid, and records what changed since the last one. Run daily (`openads-reports snapshot --all`) |
 | `get_recent_changes` | Bid, budget and enabled/paused changes found between snapshots, plus the last change day per campaign |
 | `today` (prompt) | Asks for the brief in a fixed, readable shape. `/openads:today` in the plugin |

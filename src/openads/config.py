@@ -16,7 +16,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from openads import paths
 from openads.core.models import Provider
-from openads.core.rates import parse_break_even, parse_rates
+from openads.core.rates import parse_book_names, parse_break_even, parse_rates
 
 
 class Settings(BaseSettings):
@@ -113,6 +113,17 @@ class Settings(BaseSettings):
     book_break_even: str = (
         "BrokenArm-US=0.36,BrokenArm-UK=0.38,BrokenLeg-UK=0.38,Knee=0.40,Christmas-US=0.32,Tonsil-US=0.34,"
         "SixWeeks=0.39,OneHandAdult=0.40,SrCat=0.30,Retirement-UK=0.42")
+
+    #: Campaign-name prefix -> the book's name on the dashboard. Also matches KDP titles that contain the name.
+    dashboard_books: str = (
+        "BrokenArm=Broken Arm,BrokenLeg=Broken Leg,Tonsil=Tonsil,Knee=Knee,Concussion=Concussion,Septic=Septic,"
+        "Retirement=Retirement,SixWeeks=Her First Six Weeks,OneHandAdult=One-Handed,SrCat=Sr Cat,SrDog=Sr Dog")
+
+    @field_validator("dashboard_books")
+    @classmethod
+    def _valid_book_names(cls, v: str) -> str:
+        parse_book_names(v)
+        return v
 
     @field_validator("fx_to_usd")
     @classmethod

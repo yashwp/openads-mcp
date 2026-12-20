@@ -1,24 +1,18 @@
-"""get_daily_report: the whole "what should I do today" answer in one call, with the arithmetic done."""
+"""get_daily_report and get_dashboard_numbers: the arithmetic done, so the chat only shows or uploads results."""
 
 import asyncio
-from datetime import timedelta
-from decimal import Decimal
 
 from fastmcp import FastMCP
 
-from openads.analytics.brief import account_yesterday
-from openads.analytics.daily_report import (
-    BidInput,
-    CampaignInput,
-    DailyReport,
-    ReportInputs,
-    build_daily_report,
-    parse_break_even,
-    parse_rates,
+from openads.analytics.dashboard_numbers import (
+    BookInput,
+    DashboardInputs,
+    DashboardNumbers,
+    build_dashboard_numbers,
+    parse_book_names,
 )
-from openads.core.errors import OpenAdsError, ReportPendingError
-from openads.data.history import HistoryStore
-from openads.mcp.accounts import resolve_accounts
+from openads.analytics.daily_report import DailyReport, ReportInputs, build_daily_report, parse_break_even, parse_rates
+from openads.mcp.ads_data import gather_ads
 from openads.mcp.sales_tools import import_new_sales_files, latest_sales_day, royalty_dashboard
 
 
@@ -26,7 +20,18 @@ def register_report_tools(mcp: FastMCP, deps) -> None:
     from openads.mcp.tools import _call
 
     settings = deps.settings
-    history = HistoryStore(deps.session_factory)
+
+    async def month_royalties(today):
+        """Import new KDP downloads, then this month's royalty dashboard. (through, dashboard) or (None, None)."""
+        if not settings.sales_enabled:
+            return None, None
+        await asyncio.to_thread(import_new_sales_files, deps.session_factory, settings.sales_import_dir)
+        through = await asyncio.to_thread(latest_sales_day, deps.session_factory)
+        if through is None:
+            return None, None
+        first = today.replace(day=1)
+        dash = await asyncio.to_thread(royalty_dashboard, deps.session_factory, first, max(through, first), today)
+        return through, dash
 
     @mcp.tool
     async def get_daily_report(account_id: str | None = None) -> DailyReport:
@@ -53,56 +58,48 @@ def register_report_tools(mcp: FastMCP, deps) -> None:
         """
         async def work() -> DailyReport:
             today = deps.today()
-            month_start = today.replace(day=1)
-            if settings.sales_enabled:
-                await asyncio.to_thread(import_new_sales_files, deps.session_factory, settings.sales_import_dir)
-            through = await asyncio.to_thread(latest_sales_day, deps.session_factory) if settings.sales_enabled else None
-            dash = None
-            if through is not None:
-                dash = await asyncio.to_thread(royalty_dashboard, deps.session_factory, month_start,
-                                               max(through, month_start), today)
-            campaigns, pending, failed, ads_through = [], [], [], None
-            for account in await _call(resolve_accounts(deps, account_id)):
-                end = account_yesterday(account)
-                if end < month_start:
-                    continue
-                try:
-                    metrics = await deps.provider.get_campaign_metrics(account.id, month_start, end)
-                    info = {c.id: c for c in await deps.provider.get_campaigns(account.id)}
-                    bids: dict[str, list[BidInput]] = {}
-                    for t in await deps.provider.get_targets(account.id):
-                        if t.bid is not None and t.state.value == "enabled":
-                            bids.setdefault(t.campaign_id, []).append(
-                                BidInput(target_id=t.id, text=t.expression, kind=t.kind.value, bid=t.bid.amount))
-                    for k in await deps.provider.get_keywords(account.id):
-                        if k.state.value == "enabled":
-                            bids.setdefault(k.campaign_id, []).append(
-                                BidInput(target_id=k.id, text=k.text, kind="keyword", bid=k.bid.amount))
-                except ReportPendingError:
-                    pending.append(account.id)
-                    continue
-                except OpenAdsError:
-                    failed.append(account.id)
-                    continue
-                changes = history.last_changes(account.id)
-                ads_through = max(filter(None, [ads_through, end]))
-                for m in metrics:
-                    c = info.get(m.campaign_id)
-                    if c is None:
-                        continue
-                    ch = changes.get(c.id)
-                    campaigns.append(CampaignInput(
-                        account_id=account.id, campaign_id=c.id, name=c.name, country=account.country_code,
-                        currency=m.spend.currency, spend=m.spend.amount, sales=m.sales.amount, clicks=m.clicks,
-                        impressions=m.impressions, orders=m.orders, daily_budget=c.daily_budget.amount,
-                        state=c.state.value, bids=bids.get(c.id, []),
-                        last_bid_change=ch.last_bid_change if ch else None,
-                        last_budget_change=ch.last_budget_change if ch else None))
+            through, dash = await month_royalties(today)
+            ads = await gather_ads(deps, account_id, today.replace(day=1))
             return build_daily_report(ReportInputs(
                 today=today, royalties=dash.royalties if dash else [], royalty_orders=dash.orders if dash else 0,
-                royalty_through=through, ads_through=ads_through, campaigns=campaigns, goal=settings.royalty_goal,
+                royalty_through=through, ads_through=ads.through, campaigns=ads.campaigns, goal=settings.royalty_goal,
                 usd_inr=settings.usd_inr, fx=parse_rates(settings.fx_to_usd),
-                break_even=parse_break_even(settings.book_break_even), pending_accounts=pending,
-                failed_accounts=failed))
+                break_even=parse_break_even(settings.book_break_even), pending_accounts=ads.pending,
+                failed_accounts=ads.failed))
+
+        return await _call(work())
+
+    @mcp.tool
+    async def get_dashboard_numbers(account_id: str | None = None) -> DashboardNumbers:
+        """The exact numbers the Parallel Tree KDP dashboard needs after a daily update, already added up:
+        the month row (royalties, orders, ad spend, ad sales, ad orders, rupee rate), today's
+        month-to-date row, and one row per book. Book rows add up to the month row: royalties and orders
+        KDP cannot place on a known book land in "All other books".
+
+        Upload these as they are. Do not recompute them. If checks_ok is false, read notes and tell the
+        user before writing anything. New KDP downloads in the sales folder are imported first.
+
+        Ad numbers cover the 1st to each account's last complete day; KDP covers up to its latest
+        imported day. The month row's `through` says so when they differ.
+
+        Args:
+            account_id: Limit the ad numbers to one account. Omit for every account.
+        """
+        async def work() -> DashboardNumbers:
+            today = deps.today()
+            through, dash = await month_royalties(today)
+            ads = await gather_ads(deps, account_id, today.replace(day=1), with_bids=False)
+            kdp_books = [BookInput(title=b.title, royalties=b.royalties, orders=b.orders)
+                         for b in (dash.books if dash else [])]
+            result = build_dashboard_numbers(DashboardInputs(
+                today=today, royalties=dash.royalties if dash else [], orders=dash.orders if dash else 0,
+                royalty_through=through, ads_through=ads.through, kdp_books=kdp_books, campaigns=ads.campaigns,
+                usd_inr=settings.usd_inr, fx=parse_rates(settings.fx_to_usd),
+                book_names=parse_book_names(settings.dashboard_books)))
+            extra = [f"Ads for {a} are still being built; its spend is missing. Ask again in about 20 minutes."
+                     for a in ads.pending] + [f"Could not read ads for {a}." for a in ads.failed]
+            if extra:
+                result = result.model_copy(update={"checks_ok": False, "notes": [*extra, *result.notes]})
+            return result
 
         return await _call(work())

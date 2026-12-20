@@ -1,4 +1,4 @@
-"""Small text formats for settings: currency rates ("GBP=1.302,AUD=0.6634") and break-even ACoS per book."""
+"""Small text formats for settings: currency rates ("GBP=1.302,AUD=0.6634"), break-even ACoS per book, dashboard book names."""
 
 import re
 from decimal import Decimal, InvalidOperation
@@ -55,3 +55,16 @@ def money_text(amount: Decimal) -> str:
     """'0.7000' -> '0.70', '3' -> '3.00', '0.575' stays '0.575'. Exact, never rounded."""
     amount = amount.normalize()
     return str(amount.quantize(Decimal("0.01"))) if amount.as_tuple().exponent > -2 else str(amount)
+
+
+def parse_book_names(text: str) -> dict[str, str]:
+    """"Tonsil=Tonsil,BrokenArm=Broken Arm" -> {"Tonsil": "Tonsil", "BrokenArm": "Broken Arm"}."""
+    names = {}
+    for part in (text or "").split(","):
+        if not part.strip():
+            continue
+        key, sep, value = part.partition("=")
+        if not sep or not key.strip() or not value.strip():
+            raise ValueError(f"'{part.strip()}' needs the form CampaignPrefix=Name on the dashboard")
+        names[key.strip()] = value.strip()
+    return names
