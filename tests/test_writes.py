@@ -248,7 +248,7 @@ async def test_a_write_amazon_accepts_but_does_not_apply_is_caught_on_read_back(
     ignoring = WritableAmazon(ignore_writes=True)
     provider = AmazonProvider(load(AmazonSettings), store=ReportStore(session_factory, "amazon"),
                               http=httpx.AsyncClient(transport=httpx.MockTransport(ignoring)), today=lambda: base.TODAY)
-    with pytest.raises(ProviderRequestError, match="read back"):
+    with pytest.raises(ProviderRequestError, match="reads back"):
         await provider.update_bid("US", "k1", usd("0.60"))
 
 

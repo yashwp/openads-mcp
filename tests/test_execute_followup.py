@@ -65,3 +65,4 @@ async def test_a_failed_history_refresh_does_not_fail_the_execution(tmp_path, mo
         done = (await client.call_tool("execute_plan", {"plan_id": plan.plan_id,
                                                          "confirmation_token": plan.confirmation_token})).data
         assert done.status == "executed" and done.history_refreshed is False
+

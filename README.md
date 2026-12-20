@@ -16,12 +16,13 @@ Version 0.3. Reads from three platforms, side by side:
 Book sales: KDP royalties, orders and Kindle Unlimited pages from KDP report downloads, with
 profit per book. One call answers "what should I do today?" across every connected account.
 What counts as a result (sign-ups, leads, installs) is asked once per account and kept.
-Nothing changes an ad account: plans and dry runs only, and Google and Meta are read-only.
+Nothing changes an ad account unless you switch writes on (off by default, Amazon only). Google and Meta are read-only.
 
 | Tool | What it does |
 |---|---|
 | `get_daily_brief` | **The daily answer.** Every account: its own last complete day (by its timezone) vs the day before, delivery alerts, wasted spend, negatives, keywords to add, bid and budget changes, plus KDP royalties. Returns a ready to-do list |
 | `get_daily_report` | **The short daily report.** One verdict line; month-to-date royalties, ad spend and net in dollars (and rupees), pace against the goal; best 3 and worst 5 campaigns judged against each book's break-even ACoS; at most 7 actions, biggest money first. Applies the 0.05-step and 3-day rules. Suggestions only |
+| `propose_changes` | Turns today's report actions into checked plans, one per account, each with a one-time token. Leaves out any change that breaks a guardrail or whose bid moved since the report. **Applies nothing** |
 | `get_dashboard_numbers` | The exact rows for the Parallel Tree KDP dashboard: month row, today's month-to-date row, one row per book (adding up to the month row). Upload as they are |
 | `track_changes` | Takes today's snapshot of every campaign budget, state and keyword or target bid, and records what changed since the last one. Run daily (`openads-reports snapshot --all`) |
 | `get_recent_changes` | Bid, budget and enabled/paused changes found between snapshots, plus the last change day per campaign |
@@ -53,7 +54,86 @@ Nothing changes an ad account: plans and dry runs only, and Google and Meta are 
 | `get_negative_keywords` | Terms currently blocked |
 | `plan_actions` | Check changes against live state and guardrails. `review` or `dry_run` (logs as simulated) |
 | `get_audit_log` | Every dry run and applied, rejected, failed or skipped change |
-| `execute_plan` | Apply a plan with its one-time token. **Registered only when `EXECUTION_ENABLED=true`** |
+| `execute_plan` | Apply a plan with its one-time token, then refresh the change history and return a dashboard timeline line. **Registered only when `EXECUTION_ENABLED=true`** |
+
+## Quick start
+
+Pick the way you will use it. All three read the same data and run the same tools.
+
+| You want | Do this | Time |
+|---|---|---|
+| Try it with sample data | `git clone`, `uv sync`, then `uv run openads` in a client that speaks MCP | 2 min |
+| Claude Desktop or Claude Code on one computer | [Install for daily use](#install-for-daily-use-mac-or-windows) | 10 min |
+| Claude on the web and phone | The desktop install above, then the [remote connector](#claude-on-the-web-and-phone-remote-connector-one-person) | +30 min |
+
+Needs: Python 3.12 and [uv](https://docs.astral.sh/uv/). For real Amazon data you also need Amazon Ads API
+access and a Login with Amazon security profile ([Amazon API access](#amazon-api-access)).
+
+```powershell
+git clone https://github.com/yashwp/openads-mcp.git
+cd openads-mcp
+uv sync
+Copy-Item .env.example .env       # sample data until you add platform logins
+uv run pytest -q                  # optional: 300+ tests, none touches the network
+```
+
+Claude Desktop config (local, stdio):
+
+```json
+"openads": {
+  "command": "uv",
+  "args": ["--directory", "D:/path/to/openads-mcp", "run", "openads"]
+}
+```
+
+Then ask: **"What should I do in my ads today?"** That calls `get_daily_report`.
+
+## Daily workflow
+
+1. **KDP (book sellers):** download the Royalties Estimator report (This month) into Downloads. KDP has no API, so this
+   step stays manual. The report imports it by itself.
+2. **Reports ready:** Amazon takes 5 to 40 minutes to build a report. A scheduled pre-fetch (10:30 by default,
+   [Windows tasks](#keep-it-running-windows)) asks for them early, so your question finds them cached.
+3. **Ask** in chat: "What should I do in my ads today?" You get a verdict, month-to-date table, the best and worst
+   campaigns against break-even ACoS, and at most 7 actions, biggest money first.
+4. **Apply** the actions yourself in the Amazon console, or [let the server apply them after you approve](#applying-changes-off-by-default).
+5. **Dashboard (optional):** `get_dashboard_numbers` returns the exact rows for a KDP dashboard.
+
+The report applies fixed rules: bids move 0.05 at a time, a campaign changed in the last 3 days is left alone
+(see `track_changes`), clicks with no sale mean audit the book page and never pause, and GBP, AUD and CAD are
+converted with the rates in `FX_TO_USD`. Break-even ACoS per book is `BOOK_BREAK_EVEN`; a book without one is
+named in the report and shown as Watch, never guessed.
+
+Run `track_changes` once a day (or `openads-reports snapshot --all` from a scheduled task) so the 3-day rule sees changes.
+
+## Applying changes (off by default)
+
+Everything the server can change on Amazon: keyword bids, target bids (auto groups and ASINs), daily budgets, pausing a
+campaign, and negative keywords (campaign or ad group level). Reads never change anything. A change goes through:
+
+```
+propose_changes / plan_actions -> guardrail check, before and after, one-time token
+you say yes in chat           -> execute_plan(plan_id, token)
+server applies, in order      -> reads each value back from Amazon, stops at the first failure
+audit log + history refresh   -> get_audit_log, get_recent_changes, dashboard timeline line
+```
+
+To turn it on, add to `.env` and restart the server:
+
+```
+EXECUTION_ENABLED=true
+```
+
+For the remote connector also set `MCP_ALLOW_REMOTE_WRITES=true`. Over the connector, approving in chat is the only gate, so
+anything that tricks the chat could ask for a change. Remote changes therefore get tighter limits (see the table under
+the connector). Keep the token private.
+
+**First real change:** make it one small bid on one low-spend campaign, read the plan, say yes, then check the new bid
+in the Amazon console. Amazon's write formats here were built from its documentation and a fake server, not a live
+account, so confirm the first one by eye.
+
+If Amazon applies a change but still lists the old value, the server re-reads up to four times. If it still differs
+it reports a failure and tells you to check the console. It never repeats the write.
 
 ## Install for daily use (Mac or Windows)
 
@@ -214,6 +294,34 @@ Make a token:
 uv run --no-sync python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
+**Set up the tunnel (once).** Needs a domain on a free Cloudflare account. Pick a random-looking subdomain.
+
+1. Put `MCP_TOKEN=<token>` in `.env`.
+2. `winget install Cloudflare.cloudflared`, then `cloudflared tunnel login` and choose your domain.
+3. `cloudflared tunnel create openads`, then `cloudflared tunnel route dns openads ads-k7x2q9.example.com`.
+4. Start the server: `.\scripts\serve-remote.ps1 -PublicHost ads-k7x2q9.example.com`
+5. Start the tunnel in a second window: `cloudflared tunnel run --url http://127.0.0.1:8765 openads`
+6. In claude.ai: Settings, Connectors, Add custom connector. URL `https://ads-k7x2q9.example.com/mcp`, header
+   `X-API-Key: <token>` (or `Authorization: Bearer <token>`; no header field: use `https://<host>/<token>/mcp`).
+7. Ask "list my ad accounts". If accounts come back, it works.
+
+### Keep it running (Windows)
+
+Steps 4 and 5 need to survive a restart. This registers three hidden tasks that run as you, only while you are logged in:
+
+```powershell
+.\scripts\install-windows-tasks.ps1 -PublicHost ads-k7x2q9.example.com
+```
+
+| Task | When | What |
+|---|---|---|
+| `OpenAds-Server` | At logon | The http server |
+| `OpenAds-Tunnel` | At logon | The Cloudflare tunnel |
+| `OpenAds-Prefetch` | Daily 10:30 (`-PrefetchTime`) | Asks Amazon to build today's reports |
+
+Add `-WhatIf` to preview. Remove them with `-Remove`. Logs: `logs\openads.log` (server) and `logs\tunnel.log` (tunnel).
+The computer must be on, awake and online; if it sleeps, the connector fails until it wakes.
+
 ### Where things are kept
 
 | What | Where |
@@ -235,11 +343,12 @@ downloads by itself. See [Book sales](#book-sales-kdp).
 | Area | State |
 |---|---|
 | Amazon reads (campaigns, keywords, targets, performance, search terms, placements) | Live |
-| Amazon changes (bids, budgets, pause, negatives) | Not enabled. Plans and dry runs work; applying them works on sample data only |
+| Amazon changes (keyword and target bids, budgets, pause, negatives) | Built and tested against a fake Amazon only. Off by default. The first real change must be one small bid you approve; see [Applying changes](#applying-changes-off-by-default) |
 | Google Ads, Meta Ads | Live reads. No changes: those stay with whoever manages the account. Keyword and bid suggestions are Amazon and Google search only |
 | Google Performance Max search terms | Not read yet (they live in a separate view) |
 | KDP sales | Manual download; the brief imports it. KDP has no API |
-| Claude on the web and mobile | Not supported: they cannot start a program on your computer |
+| Claude on the web and mobile | Through the [remote connector](#claude-on-the-web-and-phone-remote-connector-one-person): your computer must be on, awake and online |
+| Scheduled cloud tasks | Cannot post into a Claude Project and cannot reach your computer. Ask the Project chat instead |
 
 ### Update
 
@@ -304,6 +413,24 @@ Amazon gives API access per developer app (free, takes days to weeks):
 Never paste the client secret into a chat. Pasting the address after a login is fine: its
 one-time code expires in 5 minutes and is useless without the secret.
 
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| "Amazon is building the report" | Normal the first time you ask for a period. Ask again in 5 to 40 minutes. The pre-fetch avoids it |
+| Connector says it cannot reach the server | Computer asleep, tunnel not running, or the server stopped. Check `Get-ScheduledTask OpenAds-*`, then `logs\tunnel.log` and `logs\openads.log` |
+| `uv run` or `uv sync` fails with "access denied" on `openads.exe` | A server is running and holds the file. Stop it first (`Stop-Process -Name openads`), then sync. Do not sync while it runs |
+| Two PowerShell windows appear at logon | The tasks were not registered through `scripts/run-hidden.vbs`. Re-run `install-windows-tasks.ps1` |
+| Royalties are old | The KDP file in Downloads is old. Download a fresh Royalties Estimator report |
+| Report numbers look wrong | Check `FX_TO_USD`, `USD_INR`, `BOOK_BREAK_EVEN` in `.env`. Compare the first week against a number you trust |
+| "execute_plan" is missing | Writes are off. See [Applying changes](#applying-changes-off-by-default) |
+| Over http: 401 | Missing or wrong token. 421: the Host name is not `MCP_PUBLIC_HOST` |
+| A change was applied but the tool reported a failure | Amazon was slow to show it. Check the console, then run `track_changes` |
+| A change was rejected after planning | The bid moved between planning and approval (for example you changed it in the console). Plan again |
+
+Server log: `logs/openads.log` (or `~/.openads/logs/`). Set `OPENADS_LOG_LEVEL=DEBUG` for more. Secrets, tokens and
+confirmation tokens are never logged.
+
 ## For development
 
 ```bash
@@ -338,6 +465,8 @@ execute_plan(id, token)-> re-checks against live state, applies in order, stops 
 | Minimum bid / daily budget | 0.02 / 1.00 | `MIN_BID`, `MIN_DAILY_BUDGET` |
 | Plan lifetime | 15 min | `PLAN_TTL_MINUTES=15` |
 | Execute tool exists | no | `EXECUTION_ENABLED=false` |
+| Over the remote connector: bid change / budget increase / actions per day | 20% / 1.5x / 10 | `REMOTE_MAX_BID_CHANGE`, `REMOTE_MAX_BUDGET_MULTIPLIER`, `REMOTE_MAX_ACTIONS_PER_DAY` |
+| Apply changes over http | no | `MCP_ALLOW_REMOTE_WRITES=false` |
 
 Changes Amazon supports: keyword bids, target bids (auto groups and ASINs), daily budgets, pausing a
 campaign, and negative keywords (campaign or ad group level). Each is read back from Amazon after the write,
@@ -363,6 +492,12 @@ Developer mode: copy `.env.example` to `.env`. Installed mode: `~/.openads/.env`
 | `DEFAULT_ACCOUNT_ID` | `mock-us` | Used when a tool call names no account. Empty: the only account, if there is one |
 | `SALES_ENABLED` | `true` | KDP tools. `false` for advertisers who are not book publishers |
 | `MCP_TRANSPORT` | `stdio` | `http` serves a remote connector. See "Claude on the web and phone" |
+| `MCP_TOKEN`, `MCP_PUBLIC_HOST`, `MCP_PORT` | none, none, `8765` | Remote connector secret (32+ characters), tunnel hostname, local port |
+| `MCP_ALLOW_REMOTE_WRITES` | `false` | With `EXECUTION_ENABLED`, allows changes over http, under the `REMOTE_MAX_*` limits |
+| `FX_TO_USD`, `USD_INR` | KDP's rates, `92.6` | Conversion to dollars and rupees in the daily report |
+| `ROYALTY_GOAL` | `1000` | Monthly royalty goal the report measures pace against |
+| `BOOK_BREAK_EVEN` | built-in list | Break-even ACoS per book, for example `Tonsil-US=0.34`. A book without one is shown as Watch |
+| `DASHBOARD_BOOKS` | built-in list | Names for `get_dashboard_numbers` book rows |
 | `OPENADS_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO` or `WARNING`. Every tool call is logged (tool, account, time, and the reason when it fails) to the terminal and `logs/openads.log` next to the database. Only ids and dates are logged, never tokens |
 | `DATABASE_URL` | SQLite file | See below |
 | `AUTO_MIGRATE` | `true` | Apply migrations at startup |
@@ -500,9 +635,9 @@ src/openads/
     targets.py        Target, TargetKind, TargetingPerformance
     accounts.py       Account
     sales.py          RoyaltyLine, OrderLine, PagesReadLine, SalesImport (publisher sales)
-    actions.py        Action union: UpdateBid, PauseCampaign, AddNegativeKeyword, UpdateBudget
+    actions.py        Action union: UpdateBid, UpdateTargetBid, PauseCampaign, AddNegativeKeyword, UpdateBudget
     goals.py          AccountGoal, ConversionOption: what counts as a result
-  actions/            Phase 2: guardrails, planner (pure), executor, ActionService
+  actions/            guardrails (tighter over http), planner (pure), executor, ActionService, followup (timeline line)
   data/models/        SQLAlchemy tables (every module must be imported in __init__.py)
     base.py           Base and portability rules
     campaigns.py      CampaignSnapshot
@@ -516,12 +651,16 @@ src/openads/
     reports.py        ReportStore: cached days, running jobs, rows
     sales.py          SalesRepository: replace a date range, read ranges
   data/sales_import.py  find and import report files
+  data/history.py     daily snapshots and the changes found between them
   analytics/          pure functions, one module per analysis
     waste.py, negatives.py, harvesting.py, bids.py, budgets.py, summary.py
     service.py        fetch once from the provider, run everything
     reports.py        daily / weekly / executive, Markdown renderer
     brief.py          daily brief across accounts: alerts, to-do list
     royalties.py      royalty dashboard, profit per book
+    daily_report.py   the short daily report: verdict, standing, campaign table, actions (pure)
+    proposals.py      report actions -> checked plans awaiting approval
+    dashboard_numbers.py  exact month, daily and per-book dashboard rows (pure)
   providers/
     base.py           AdProvider interface every adapter implements; ProviderLogin
     registry.py       ADS_PROVIDER(S) -> adapters, in-chat logins; sales report file -> parser
@@ -533,7 +672,7 @@ src/openads/
       client.py       Ads API HTTP client: profiles, paged lists, async reports
       mapping.py      Amazon JSON -> OpenAds models (pure)
       reports.py      report specs and the request, poll, cache cycle
-      provider.py     AmazonProvider: region routing, reads
+      provider.py     AmazonProvider: region routing, reads, and writes with read-back
       login.py        in-chat login (connect_ad_platform)
       cli.py          openads-amazon-auth login | check
       kdp.py          KDP Reports workbook parser
@@ -549,6 +688,7 @@ src/openads/
       provider.py     MetaProvider: ad accounts, campaigns, insights, action-type goals
   paths.py            OPENADS_HOME: where settings, logins and the database live
   xlsx.py             minimal .xlsx reader (standard library)
+scripts/              serve-remote.ps1, run-hidden.vbs, install-windows-tasks.ps1 (remote connector on Windows)
 plugin/               Claude Code plugin: manifest with install-time settings, /openads:today
 .claude-plugin/       marketplace listing for `/plugin marketplace add yashwp/openads-mcp`
 ```
