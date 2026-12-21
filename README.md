@@ -104,7 +104,7 @@ The report applies fixed rules: bids move 0.05 at a time, a campaign changed in 
 converted with the rates in `FX_TO_USD`. Break-even ACoS per book is `BOOK_BREAK_EVEN`; a book without one is
 named in the report and shown as Watch, never guessed.
 
-Run `track_changes` once a day (or `openads-reports snapshot --all` from a scheduled task) so the 3-day rule sees changes.
+Run `track_changes` once a day so the 3-day rule sees changes. On Windows the installer's `OpenAds-Snapshot` task does it at 10:25.
 
 ## Applying changes (off by default)
 
@@ -317,6 +317,7 @@ Steps 4 and 5 need to survive a restart. This registers three hidden tasks that 
 |---|---|---|
 | `OpenAds-Server` | At logon | The http server |
 | `OpenAds-Tunnel` | At logon | The Cloudflare tunnel |
+| `OpenAds-Snapshot` | Daily 10:25 (`-SnapshotTime`) | Runs `track_changes`: records bids, budgets and states so changes are dated |
 | `OpenAds-Prefetch` | Daily 10:30 (`-PrefetchTime`) | Asks Amazon to build today's reports |
 
 Add `-WhatIf` to preview. Remove them with `-Remove`. Logs: `logs\openads.log` (server) and `logs\tunnel.log` (tunnel).
