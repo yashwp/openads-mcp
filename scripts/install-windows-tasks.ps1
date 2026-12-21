@@ -62,7 +62,7 @@ Register "OpenAds-Server" `
     "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$root\scripts\serve-remote.ps1`" -PublicHost $PublicHost" `
     $logon "OpenAds MCP http server for the Claude connector" 0
 Register "OpenAds-Tunnel" `
-    "`"$Cloudflared`" tunnel run --logfile `"$root\logs\tunnel.log`" --url http://127.0.0.1:8765 $TunnelName" `
+    "`"$Cloudflared`" tunnel --logfile `"$root\logs\tunnel.log`" run --url http://127.0.0.1:8765 $TunnelName" `
     $logon "Cloudflare tunnel to the OpenAds MCP server" 0
 Register "OpenAds-Prefetch" `
     "`"$root\.venv\Scripts\openads-reports.exe`" fetch --all --refresh" `

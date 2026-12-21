@@ -269,6 +269,10 @@ class MultiProvider(AdProvider):
         a, raw, pub = await self._route(account_id)
         return _tag(await a.update_bid(raw, keyword_id, bid), pub)
 
+    async def update_target_bid(self, account_id: str, target_id: str, bid: Money) -> Target:
+        a, raw, pub = await self._route(account_id)
+        return _tag(await a.update_target_bid(raw, target_id, bid), pub)
+
     async def pause_campaign(self, account_id: str, campaign_id: str) -> Campaign:
         a, raw, pub = await self._route(account_id)
         return _tag(await a.pause_campaign(raw, campaign_id), pub)
