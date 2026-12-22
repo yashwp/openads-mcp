@@ -39,9 +39,16 @@ def register_report_tools(mcp: FastMCP, deps) -> None:
         today = deps.today()
         through, dash = await month_royalties(today)
         ads = await gather_ads(deps, account_id, today.replace(day=1))
+        net_royalties = None
+        if dash and through and ads.through and ads.through < through:
+            # Royalties run to the KDP day, ads only to the earliest account's day. Net compares the same days.
+            first = today.replace(day=1)
+            cut = await asyncio.to_thread(royalty_dashboard, deps.session_factory, first, max(ads.through, first), today)
+            net_royalties = cut.royalties
         return build_daily_report(ReportInputs(
             today=today, royalties=dash.royalties if dash else [], royalty_orders=dash.orders if dash else 0,
-            royalty_through=through, ads_through=ads.through, campaigns=ads.campaigns, goal=settings.royalty_goal,
+            royalty_through=through, ads_through=ads.through, ads_through_by_account=ads.through_by_account,
+            net_royalties=net_royalties, campaigns=ads.campaigns, goal=settings.royalty_goal,
             usd_inr=settings.usd_inr, fx=parse_rates(settings.fx_to_usd),
             break_even=parse_break_even(settings.book_break_even), pending_accounts=ads.pending,
             failed_accounts=ads.failed))
@@ -95,7 +102,8 @@ def register_report_tools(mcp: FastMCP, deps) -> None:
                          for b in (dash.books if dash else [])]
             result = build_dashboard_numbers(DashboardInputs(
                 today=today, royalties=dash.royalties if dash else [], orders=dash.orders if dash else 0,
-                royalty_through=through, ads_through=ads.through, kdp_books=kdp_books, campaigns=ads.campaigns,
+                royalty_through=through, ads_through=ads.through, ads_through_by_account=ads.through_by_account,
+                kdp_books=kdp_books, campaigns=ads.campaigns,
                 usd_inr=settings.usd_inr, fx=parse_rates(settings.fx_to_usd),
                 book_names=parse_book_names(settings.dashboard_books)))
             extra = [f"Ads for {a} are still being built; its spend is missing. Ask again in about 20 minutes."

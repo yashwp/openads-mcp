@@ -77,7 +77,11 @@ class ReportInputs(BaseModel):
     royalty_orders: int = 0
     #: Last day the imported KDP reports cover. None: nothing imported.
     royalty_through: date | None = None
+    #: The earliest last day among the accounts read. Each account's own day is in ads_through_by_account.
     ads_through: date | None = None
+    ads_through_by_account: dict[str, date] = {}
+    #: Royalties cut at ads_through, so net after ads compares like with like. None: use royalties.
+    net_royalties: list[Money] | None = None
     campaigns: list[CampaignInput]
     #: Royalty goal for the month, in dollars.
     goal: Decimal
@@ -106,6 +110,9 @@ class Standing(BaseModel):
     likely_finish: Decimal | None
     royalty_through: date | None
     ads_through: date | None
+    ads_through_by_account: dict[str, date] = {}
+    #: Plain-language notes about how the numbers were cut.
+    notes: list[str] = []
 
 
 class CampaignRow(BaseModel):
@@ -223,6 +230,10 @@ def build_daily_report(inp: ReportInputs) -> DailyReport:
         if (v := usd(m.amount, m.currency)) is not None:
             royalties_usd += v
     royalties_usd = _q(royalties_usd)
+    net_royalties_usd = royalties_usd
+    if inp.net_royalties is not None:
+        net_royalties_usd = _q(sum((v for m in inp.net_royalties if (v := usd(m.amount, m.currency)) is not None),
+                                   Decimal(0)))
 
     # Campaigns in dollars, judged against break-even.
     judged, spend_total, sales_total = [], Decimal(0), Decimal(0)
@@ -250,14 +261,16 @@ def build_daily_report(inp: ReportInputs) -> DailyReport:
         days_left = days_in_month - today.day + 1
         needed = _q(max(inp.goal - royalties_usd, Decimal(0)) / days_left)
         finish = _q(royalties_usd + (royalties_usd / through.day) * (days_in_month - through.day))
-    net = _q(royalties_usd - spend_total)
+    net = _q(net_royalties_usd - spend_total)
     standing = Standing(
         goal=inp.goal, royalties_usd=royalties_usd, royalty_orders=inp.royalty_orders, ad_spend_usd=spend_total,
         ad_sales_usd=sales_total, net_usd=net, net_inr=_q(net * inp.usd_inr, "1"),
         roas=_q(sales_total / spend_total) if spend_total > 0 else None,
         acos=_q(spend_total / sales_total, "0.0001") if sales_total > 0 else None,
         pace_per_day=pace, needed_per_day=needed, likely_finish=finish,
-        royalty_through=through, ads_through=inp.ads_through)
+        royalty_through=through, ads_through=inp.ads_through, ads_through_by_account=inp.ads_through_by_account,
+        notes=([f"Net uses KDP to {inp.ads_through:%b} {inp.ads_through.day} so it matches the ads."]
+               if inp.net_royalties is not None and inp.ads_through else []))
 
     # Campaign table: best three, then the worst five by money lost.
     rows = {c.campaign_id: CampaignRow(campaign_id=c.campaign_id, name=c.name, acos=acos, break_even=be, call=call,

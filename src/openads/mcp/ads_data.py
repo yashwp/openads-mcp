@@ -16,15 +16,20 @@ class AdsData:
     #: Accounts whose platform is still building a report.
     pending: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
-    #: Latest day any account's ad numbers cover.
+    #: The earliest of the accounts' last days: every account's numbers cover at least this far.
     through: date | None = None
+    #: Each readable account's own last complete day (decided in the account's timezone), by country code
+    #: (the account id where the country is missing or shared by two accounts).
+    through_by_account: dict[str, date] = field(default_factory=dict)
 
 
 async def gather_ads(deps, account_id: str | None, month_start: date, with_bids: bool = True) -> AdsData:
     """Campaign performance from the 1st to each account's last complete day, with bids and last-change dates."""
     history = HistoryStore(deps.session_factory)
     data = AdsData()
-    for account in await resolve_accounts(deps, account_id):
+    accounts = await resolve_accounts(deps, account_id)
+    countries = [a.country_code for a in accounts if a.country_code]
+    for account in accounts:
         end = account_yesterday(account)
         if end < month_start:
             continue
@@ -48,7 +53,8 @@ async def gather_ads(deps, account_id: str | None, month_start: date, with_bids:
             data.failed.append(account.id)
             continue
         changes = history.last_changes(account.id)
-        data.through = max(filter(None, [data.through, end]))
+        label = account.country_code if account.country_code and countries.count(account.country_code) == 1 else account.id
+        data.through_by_account[label] = end
         for m in metrics:
             c = info.get(m.campaign_id)
             if c is None:
@@ -60,4 +66,6 @@ async def gather_ads(deps, account_id: str | None, month_start: date, with_bids:
                 impressions=m.impressions, orders=m.orders, daily_budget=c.daily_budget.amount, state=c.state.value,
                 bids=bids.get(c.id, []), last_bid_change=ch.last_bid_change if ch else None,
                 last_budget_change=ch.last_budget_change if ch else None))
+    # Earliest, not latest: a day only one account has finished would make the others look complete.
+    data.through = min(data.through_by_account.values(), default=None)
     return data

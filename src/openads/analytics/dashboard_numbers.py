@@ -37,6 +37,8 @@ class DashboardInputs(BaseModel):
     orders: int
     royalty_through: date | None = None
     ads_through: date | None = None
+    #: Each account's own last ad day. A note is added when they differ.
+    ads_through_by_account: dict[str, date] = {}
     kdp_books: list[BookInput]
     campaigns: list[CampaignInput]
     usd_inr: Decimal
@@ -107,6 +109,9 @@ def _through(kdp: date | None, ads: date | None) -> str:
 
 def build_dashboard_numbers(inp: DashboardInputs) -> DashboardNumbers:
     notes: list[str] = []
+    if len(set(inp.ads_through_by_account.values())) > 1:
+        notes.append("Ads end on different days: " + ", ".join(
+            f"{a} to {_day(d)}" for a, d in sorted(inp.ads_through_by_account.items())) + ".")
 
     def usd(amount: Decimal, currency: str) -> Decimal:
         rate = inp.fx.get(currency.upper())
