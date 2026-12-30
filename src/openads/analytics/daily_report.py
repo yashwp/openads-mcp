@@ -243,8 +243,11 @@ def build_daily_report(inp: ReportInputs) -> DailyReport:
         if spend is None or sales is None:
             continue
         be = break_even_for(c.name, c.country, inp.break_even)
-        if be is None and book_of(c.name) not in unknown_books:
-            unknown_books.append(book_of(c.name))
+        if be is None:
+            # Name the market too: "Septic" alone would read as if no Septic market had a value.
+            label = f"{book_of(c.name)}-{c.country.upper()}" if c.country else book_of(c.name)
+            if label not in unknown_books:
+                unknown_books.append(label)
         call, acos = _judge(c, be)
         # Money lost above break-even. With no break-even to judge by, the whole spend is shown so it is not hidden.
         waste = _q(spend - sales * be) if be is not None else _q(spend)

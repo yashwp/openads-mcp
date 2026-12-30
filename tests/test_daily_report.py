@@ -118,6 +118,19 @@ def test_unknown_book_has_no_break_even_and_is_asked_for():
     assert r.actions == []
 
 
+def test_missing_break_even_names_the_market_so_a_book_with_one_market_set_is_not_reported_whole():
+    r = report(break_even={"Septic-US": D("0.293")},
+               campaigns=[camp("Septic-Auto-US", country="US"), camp("Septic-Auto-UK", country="UK", currency="GBP")])
+    [line] = [x for x in r.send_me if "break-even" in x.lower()]
+    assert "Septic-UK" in line and "Septic-US" not in line
+
+
+def test_a_campaign_with_no_country_is_named_by_book_alone():
+    r = report(break_even={}, campaigns=[camp("Septic-Auto").model_copy(update={"country": None})])
+    [line] = [x for x in r.send_me if "break-even" in x.lower()]
+    assert "Septic;" in line or "Septic," in line
+
+
 @pytest.mark.parametrize("spend,sales,clicks,orders,call", [
     ("10", "50", 20, 5, "Good"),     # ACoS 20% vs 34%
     ("17", "50", 20, 4, "Good"),     # exactly 34% counts as good
