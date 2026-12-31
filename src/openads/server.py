@@ -12,6 +12,7 @@ from openads import paths
 from openads.config import Settings, get_settings
 from openads.core.errors import ConfigurationError, OpenAdsError
 from openads.data.db import init_db, make_engine, make_session_factory
+from openads.mcp.annotations import ToolHints
 from openads.mcp.call_log import CallLogger
 from openads.mcp.http_auth import MIN_TOKEN_LENGTH, TokenAuth
 from openads.mcp.tools import ToolDeps, register_tools
@@ -75,6 +76,7 @@ def create_server(settings: Settings | None = None, provider: AdProvider | None 
         ),
     )
     mcp.add_middleware(CallLogger())
+    mcp.add_middleware(ToolHints())
     register_tools(mcp, ToolDeps(settings=settings, session_factory=session_factory, provider=provider))
     return mcp
 

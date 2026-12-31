@@ -417,6 +417,18 @@ Amazon gives API access per developer app (free, takes days to weeks):
 Never paste the client secret into a chat. Pasting the address after a login is fine: its
 one-time code expires in 5 minutes and is useless without the secret.
 
+## Fewer permission prompts
+
+Every tool tells the client whether it only reads (the standard MCP `readOnlyHint`). Reads, `plan_actions` and
+`propose_changes` are marked read-only. The tools that only update the local database (`track_changes`,
+`refresh_reports`, `import_sales_reports`, `sync_campaigns`, `set_account_goal`) are marked as changes but not
+destructive. `execute_plan` is the only tool marked destructive, because it is the only one that changes the ad account.
+
+In Claude, open the connector's tool permissions and set the read-only group to "Always allow" once. Leave
+`execute_plan` on "Needs approval": that prompt is the one gate between a mistaken or tricked chat and a real bid
+change. The wording of the settings differs between Claude Desktop, claude.ai and Claude Code; they all group tools by
+these hints. A client that already cached the tool list needs a restart (or a removed and re-added connector) to see them.
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |
